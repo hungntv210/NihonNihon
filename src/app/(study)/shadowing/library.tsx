@@ -73,6 +73,7 @@ export function ShadowingLibrary({
   metaByClip,
   timeZone = 'Asia/Ho_Chi_Minh',
   whisperAvailable = false,
+  machineTranslationAvailable = false,
 }: {
   clips: Clip[];
   initialClipId?: string;
@@ -84,6 +85,7 @@ export function ShadowingLibrary({
   metaByClip?: Record<string, ClipMetaSummary>;
   timeZone?: string;
   whisperAvailable?: boolean;
+  machineTranslationAvailable?: boolean;
 }) {
   const [clipList, setClipList] = useState<Clip[]>(clips);
   const [metaMap, setMetaMap] = useState<Record<string, ClipMetaSummary>>(() => metaByClip ?? {});
@@ -125,6 +127,7 @@ export function ShadowingLibrary({
         <Suspense fallback={<p className={styles.makerHint}>Đang tải công cụ tạo clip…</p>}>
           <ShadowingClipMaker
             whisperAvailable={whisperAvailable}
+            machineTranslationAvailable={machineTranslationAvailable}
             onCreated={handleClipCreated}
             onClose={() => setMakerOpen(false)}
           />

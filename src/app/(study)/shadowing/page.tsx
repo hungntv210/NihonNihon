@@ -9,6 +9,7 @@ import { getTodaySettings } from '../today-roadmap/server.ts';
 import { RouteHeading } from '../../../components/route-heading.tsx';
 import { ShadowingLibrary } from './library.tsx';
 import { listShadowingClips } from './clips.ts';
+import { machineTranslationAvailable } from './machine-vi.ts';
 import type { Clip } from './clip-model.ts';
 import { roadmapWeekInfo } from './auto-meta-model.ts';
 import { resolveShadowingSelection, type ShadowingQuery } from './query.ts';
@@ -148,6 +149,7 @@ export default async function ShadowingPage({
         metaByClip={clipMetaById}
         timeZone={settings.timeZone}
         whisperAvailable={detectLocalWhisper()}
+        machineTranslationAvailable={machineTranslationAvailable()}
       />
     </>
   );

@@ -1,6 +1,5 @@
 'use client';
 import {
-  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -9,6 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Clip } from './clip-model.ts';
+import { MachineViLabel, renderFuriganaParts } from './caption-translations.tsx';
+import type { DialogueLine, MachineTranslation } from './machine-vi.ts';
 import type { ClipMetaSummary } from './clip-meta.ts';
 import { computeWaveformPeaks } from './record-compare.ts';
 import { decodeArrayBufferToMono } from './waveform-compare.tsx';
@@ -69,12 +70,18 @@ function parseSecInput(raw: string, fallbackMs: number): number {
   return Math.round(value * 1000);
 }
 
+function dialogueLines(segments: readonly DraftSegment[]): DialogueLine[] {
+  return segments.map(({ ja, en, vi, speaker }) => ({ ja, en, vi, speaker }));
+}
+
 export function ShadowingClipMaker({
   whisperAvailable = false,
+  machineTranslationAvailable = false,
   onCreated,
   onClose,
 }: {
   whisperAvailable?: boolean;
+  machineTranslationAvailable?: boolean;
   onCreated: (clip: Clip, meta?: ClipMetaSummary) => void;
   onClose: () => void;
 }) {
@@ -88,6 +95,8 @@ export function ShadowingClipMaker({
   const [tagInput, setTagInput] = useState('');
   const [roadmapWeek, setRoadmapWeek] = useState<number | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translationNote, setTranslationNote] = useState<string | null>(null);
   const [autoMetaNote, setAutoMetaNote] = useState<string | null>(null);
   const [weekReason, setWeekReason] = useState<string | null>(null);
   const [weekCandidates, setWeekCandidates] = useState<AutoMetaWeekCandidate[]>([]);
@@ -178,13 +187,13 @@ export function ShadowingClipMaker({
       if (ja) entries.push({ index: i, ja });
     }
     if (entries.length === 0) {
-      setAutoMetaNote('Thêm ít nhất 1 câu tiếng Nhật trước khi chạy phân tích tự động.');
+      setAutoMetaNote('Nhập câu tiếng Nhật trước.');
       return;
     }
 
     const seq = ++analyzeSeqRef.current;
     setAnalyzing(true);
-    setAutoMetaNote('Đang tạo furigana, gợi ý tag và tuần lộ trình (offline)…');
+    setAutoMetaNote('Đang phân tích offline…');
 
     try {
       const res = await fetch('/api/shadowing/clips/analyze', {
@@ -195,7 +204,7 @@ export function ShadowingClipMaker({
       const data = (await res.json().catch(() => ({}))) as Partial<ClipAutoMetaResult> & { error?: string };
       if (seq !== analyzeSeqRef.current) return;
       if (!res.ok || !Array.isArray(data.segments)) {
-        setAutoMetaNote(data.error || 'Chưa phân tích được tự động. Bạn vẫn có thể nhập thủ công.');
+        setAutoMetaNote(data.error || 'Chưa phân tích được.');
         return;
       }
 
@@ -233,13 +242,10 @@ export function ShadowingClipMaker({
       setWeekReason(typeof data.suggestedWeekReason === 'string' ? data.suggestedWeekReason : null);
       setWeekCandidates(Array.isArray(data.weekCandidates) ? data.weekCandidates : []);
 
-      const weekLabel = nextWeek ? ` và Tuần ${nextWeek}` : '';
-      setAutoMetaNote(
-        `Đã tạo furigana cho ${data.segments.length} câu, gợi ý ${nextTags.length} tag${weekLabel} (xử lý offline trên máy chủ; chưa có dịch máy tiếng Việt — chờ duyệt gửi ra ngoài).`,
-      );
+      setAutoMetaNote(`Đã xử lý offline ${data.segments.length} câu.`);
     } catch {
       if (seq === analyzeSeqRef.current) {
-        setAutoMetaNote('Không kết nối được máy chủ để phân tích offline.');
+        setAutoMetaNote('Không kết nối được máy chủ.');
       }
     } finally {
       if (seq === analyzeSeqRef.current) {
@@ -304,22 +310,13 @@ export function ShadowingClipMaker({
       URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
     }
-    if (!picked) {
+    const error = picked && (picked.size > MAX_CLIP_UPLOAD_BYTES
+      ? `Tệp vượt giới hạn ${MAX_CLIP_UPLOAD_BYTES / (1024 * 1024)} MB.`
+      : normalizeUploadMime(picked.type) ? null : 'Định dạng không hỗ trợ.');
+    if (!picked || error) {
       setFile(null);
       setPreviewUrl(null);
-      return;
-    }
-    if (picked.size > MAX_CLIP_UPLOAD_BYTES) {
-      setFile(null);
-      setPreviewUrl(null);
-      setStatus(`Tệp vượt giới hạn ${MAX_CLIP_UPLOAD_BYTES / (1024 * 1024)} MB. Hãy chọn tệp nhỏ hơn.`);
-      return;
-    }
-    const mime = normalizeUploadMime(picked.type);
-    if (!mime) {
-      setFile(null);
-      setPreviewUrl(null);
-      setStatus('Định dạng không hỗ trợ. Chỉ nhận MP4, WebM, MP3, M4A, OGG hoặc WAV.');
+      setStatus(error ?? null);
       return;
     }
     setFile(picked);
@@ -337,7 +334,7 @@ export function ShadowingClipMaker({
       setPeaks(computedPeaks);
       mergeFileDuration(decoded.duration * 1000);
     } catch {
-      setWaveNote('Không giải mã được sóng âm trên trình duyệt này; vẫn có thể chỉnh mốc bằng thanh trượt.');
+      setWaveNote('Không đọc được sóng âm. Dùng thanh trượt để chỉnh mốc.');
     } finally {
       setWaveLoading(false);
     }
@@ -393,7 +390,7 @@ export function ShadowingClipMaker({
     setSegments(built);
     const warn = parsed.value.errors.length > 0 ? ` (bỏ qua ${parsed.value.errors.length} dòng lỗi)` : '';
     setSubtitleStatus(
-      `Đã đọc ${parsed.value.cues.length} dòng ${parsed.value.format.toUpperCase()}${warn} → tạo ${built.length} câu trong đoạn ${toSec(nextStart)}–${toSec(nextEnd)}s.`,
+      `Đã tạo ${built.length} câu từ ${parsed.value.cues.length} dòng phụ đề${warn}.`,
     );
     if (built.length > 0) {
       void runAutoAnalyze(built);
@@ -410,18 +407,18 @@ export function ShadowingClipMaker({
   function handleAutoSplitPlainText() {
     const source = plainText.trim() || segments.map((s) => s.ja).join(' ');
     if (!source) {
-      setSubtitleStatus('Nhập câu tiếng Nhật trước khi chia câu tự động.');
+      setSubtitleStatus('Nhập câu tiếng Nhật trước.');
       return;
     }
     const built = buildSegmentsFromPlainText(source, clipStartMs, clipEndMs);
     if (!built.length) {
-      setSubtitleStatus('Không tách được câu nào từ văn bản.');
+      setSubtitleStatus('Chưa chia được câu.');
       return;
     }
     setParsedCues(null);
     setSegments(built);
     setSubtitleStatus(
-      `Đã tự chia thành ${built.length} câu theo dấu 。！？ trong khoảng ${toSec(clipStartMs)}–${toSec(clipEndMs)}s.`,
+      `Đã chia ${built.length} câu.`,
     );
     void runAutoAnalyze(built);
   }
@@ -455,7 +452,7 @@ export function ShadowingClipMaker({
     if (!seg) return;
     if (kind === 'youtube') {
       setYoutubePreviewOpen(true);
-      setStatus(`Đã chọn câu ${index + 1} (${toSec(seg.startMs)}–${toSec(seg.endMs)}s). Xem trong khung YouTube bên trên.`);
+      setStatus(`Xem thử câu ${index + 1} trong khung YouTube.`);
       return;
     }
     const media = mediaRef.current;
@@ -469,12 +466,47 @@ export function ShadowingClipMaker({
     media.currentTime = seg.startMs / 1000;
     void media.play().catch(() => {
       stopPreview();
-      setStatus('Trình duyệt chưa phát được đoạn thử. Bấm lại để thử.');
+      setStatus('Chưa phát được. Thử lại.');
     });
   }
 
   function updateSegmentBoundary(index: number, field: 'startMs' | 'endMs', nextMs: number) {
     setSegments((prev) => adjustSegmentBoundary(prev, index, field, nextMs, clipStartMs, clipEndMs));
+  }
+
+  const translationDisabled = !machineTranslationAvailable || translating || submitting ||
+    !segments.every((segment) => segment.ja.trim()) ||
+    !segments.some((segment) => !segment.vi?.trim());
+
+  async function translateMissingVietnamese() {
+    if (translationDisabled) return;
+    const payload = JSON.stringify(dialogueLines(segments));
+    setTranslating(true);
+    setTranslationNote(null);
+    try {
+      const response = await fetch('/shadowing/machine-vi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
+      const result: { translations?: MachineTranslation[]; error?: string } = await response.json();
+      if (!response.ok || !result.translations) {
+        setTranslationNote(result.error || 'Chưa dịch được.');
+        return;
+      }
+      const byIndex = new Map(result.translations.map((row) => [row.index, row]));
+      setSegments((current) => {
+        if (JSON.stringify(dialogueLines(current)) !== payload) return current;
+        return current.map((segment, index) => {
+          const translation = byIndex.get(index);
+          return translation ? { ...segment, vi: translation.vi, method: translation.method } : segment;
+        });
+      });
+    } catch {
+      setTranslationNote('Chưa dịch được.');
+    } finally {
+      setTranslating(false);
+    }
   }
 
   function updateSegmentField(index: number, field: 'ja' | 'vi' | 'kana' | 'furigana', value: string) {
@@ -486,6 +518,7 @@ export function ShadowingClipMaker({
           return {
             ...seg,
             ja: value,
+            ...(seg.method === 'machine' && value.trim() !== seg.ja.trim() ? { vi: null, method: undefined } : {}),
             furigana: keepFurigana ? seg.furigana : null,
             kana: keepFurigana ? seg.kana : null,
           };
@@ -498,6 +531,7 @@ export function ShadowingClipMaker({
             kana: check.ok && check.value ? furiganaToKana(check.value) : seg.kana,
           };
         }
+        if (field === 'vi') return { ...seg, vi: value, method: undefined };
         return { ...seg, [field]: value };
       }),
     );
@@ -514,7 +548,8 @@ export function ShadowingClipMaker({
     next.splice(
       index,
       1,
-      { ...seg, endMs: mid, ja: firstJa, furigana: null, kana: null },
+      { ...seg, endMs: mid, ja: firstJa, furigana: null, kana: null,
+        ...(seg.method === 'machine' ? { vi: null, method: undefined } : {}) },
       {
         id: `seg-${Date.now()}`,
         startMs: mid,
@@ -574,66 +609,40 @@ export function ShadowingClipMaker({
   }
 
   async function handleSave() {
-    if (submitting) return;
+    if (submitting || translating) return;
     if (!draftCheck.ok) {
       setStatus(draftCheck.message);
       return;
     }
     if (kind === 'file' && !file) {
-      setStatus('Chọn tệp âm thanh hoặc video trước khi lưu.');
+      setStatus('Chọn tệp trước khi lưu.');
       return;
     }
     setSubmitting(true);
-    setStatus('Đang lưu clip vào thư mục riêng tư…');
+    setStatus('Đang lưu…');
     try {
-      let res: Response;
+      const { youtubeId, ...metadata } = draftCheck.value;
+      const request: RequestInit = { method: 'POST' };
       if (kind === 'file' && file) {
         const form = new FormData();
         form.set('file', file, file.name);
         form.set('mime', file.type || 'video/webm');
-        form.set(
-          'metadata',
-          JSON.stringify({
-            title: draftCheck.value.title,
-            level: draftCheck.value.level,
-            topic: draftCheck.value.topic,
-            tags: draftCheck.value.tags,
-            roadmapWeek: draftCheck.value.roadmapWeek,
-            durationMs: draftCheck.value.durationMs,
-            clipStartMs: draftCheck.value.clipStartMs,
-            clipEndMs: draftCheck.value.clipEndMs,
-            segments: draftCheck.value.segments,
-          }),
-        );
-        res = await fetch('/api/shadowing/clips', { method: 'POST', body: form });
+        form.set('metadata', JSON.stringify(metadata));
+        request.body = form;
       } else {
-        res = await fetch('/api/shadowing/clips', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            kind: 'youtube',
-            title: draftCheck.value.title,
-            level: draftCheck.value.level,
-            topic: draftCheck.value.topic,
-            tags: draftCheck.value.tags,
-            roadmapWeek: draftCheck.value.roadmapWeek,
-            durationMs: draftCheck.value.durationMs,
-            clipStartMs: draftCheck.value.clipStartMs,
-            clipEndMs: draftCheck.value.clipEndMs,
-            youtubeUrlOrId: draftCheck.value.youtubeId,
-            segments: draftCheck.value.segments,
-          }),
-        });
+        request.headers = { 'Content-Type': 'application/json' };
+        request.body = JSON.stringify({ ...metadata, youtubeUrlOrId: youtubeId });
       }
+      const res = await fetch('/api/shadowing/clips', request);
       const data = (await res.json().catch(() => ({}))) as { clip?: Clip; meta?: ClipMetaSummary; error?: string };
       if (!res.ok || !data.clip) {
-        setStatus(data.error || 'Chưa lưu được clip. Kiểm tra lại thông tin.');
+        setStatus(data.error || 'Chưa lưu được clip.');
         return;
       }
       stopPreview();
       onCreated(data.clip, data.meta);
     } catch {
-      setStatus('Không kết nối được máy chủ để lưu clip.');
+      setStatus('Không kết nối được máy chủ.');
     } finally {
       setSubmitting(false);
     }
@@ -643,7 +652,7 @@ export function ShadowingClipMaker({
   const endX = durationMs > 0 ? (clipEndMs / durationMs) * WAVE_W : WAVE_W;
 
   return (
-    <section className={styles.makerCard} aria-label="Công cụ tạo clip shadowing" data-clip-maker="">
+    <section className={styles.makerCard} aria-label="Tạo clip shadowing mới" data-clip-maker="">
       <div className={styles.header}>
         <h2>Tạo clip shadowing mới</h2>
         <button type="button" className="button" onClick={onClose}>
@@ -652,32 +661,25 @@ export function ShadowingClipMaker({
       </div>
 
       <div className={styles.makerTabs} role="tablist" aria-label="Chọn nguồn clip">
-        <button
-          type="button"
-          role="tab"
-          className="button"
-          aria-selected={kind === 'file'}
-          onClick={() => {
-            stopPreview();
-            setKind('file');
-            setStatus(null);
-          }}
-        >
-          Tải file audio / video
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className="button"
-          aria-selected={kind === 'youtube'}
-          onClick={() => {
-            stopPreview();
-            setKind('youtube');
-            setStatus(null);
-          }}
-        >
-          Dán link YouTube
-        </button>
+        {([
+          ['file', 'Tải file audio / video'],
+          ['youtube', 'Dán link YouTube'],
+        ] as const).map(([source, label]) => (
+          <button
+            key={source}
+            type="button"
+            role="tab"
+            className="button"
+            aria-selected={kind === source}
+            onClick={() => {
+              stopPreview();
+              setKind(source);
+              setStatus(null);
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       <div className={styles.makerGrid}>
@@ -687,7 +689,6 @@ export function ShadowingClipMaker({
             type="text"
             value={title}
             maxLength={120}
-            placeholder="Ví dụ: Hội thoại quán cà phê"
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
@@ -713,7 +714,6 @@ export function ShadowingClipMaker({
             type="text"
             value={topic}
             maxLength={80}
-            placeholder="Giao tiếp hằng ngày"
             onChange={(e) => setTopic(e.target.value)}
           />
         </label>
@@ -730,7 +730,7 @@ export function ShadowingClipMaker({
             />
           </label>
           <p className={styles.makerHint}>
-            Tệp lưu riêng trên máy chủ nhà, yêu cầu đăng nhập khi phát, không commit vào repo.
+            Tệp riêng tư.
           </p>
           {previewUrl && (
             <video
@@ -767,14 +767,12 @@ export function ShadowingClipMaker({
             <input
               type="text"
               value={youtubeInput}
-              placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..."
-              onChange={(e) => handleYoutubeChange(e.target.value)}
+                onChange={(e) => handleYoutubeChange(e.target.value)}
             />
           </label>
           <p className={styles.makerHint}>
-            {parsedYoutube
-              ? `ID video hợp lệ: ${parsedYoutube.videoId}. Chỉ lưu ID và mốc thời gian, phát bằng trình phát nhúng — không tải video về máy.`
-              : 'Chỉ lưu ID video và mốc thời gian, phát bằng trình phát nhúng (youtube-nocookie.com), không tải video về máy.'}
+            {parsedYoutube && `ID hợp lệ: ${parsedYoutube.videoId}. `}
+            Lưu ID và mốc thời gian để phát nhúng.
           </p>
           <div className={styles.makerRow}>
             <label className={styles.makerField}>
@@ -817,10 +815,10 @@ export function ShadowingClipMaker({
 
       <div className={styles.makerSection}>
         <div className={styles.waveHead}>
-          <strong>Chọn đoạn trên sóng âm ({toSec(clipStartMs)}s – {toSec(clipEndMs)}s · dài {toSec(clipEndMs - clipStartMs)}s)</strong>
-          <span>Khuyên dùng 10–60 giây</span>
+          <strong>Chọn đoạn ({toSec(clipStartMs)}–{toSec(clipEndMs)}s)</strong>
+          <span>10–60 giây</span>
         </div>
-        {waveLoading && <p className={styles.waveNote}>Đang giải mã sóng âm ngoại tuyến…</p>}
+        {waveLoading && <p className={styles.waveNote}>Đang đọc sóng âm…</p>}
         {waveNote && <p className={styles.waveNote}>{waveNote}</p>}
         <svg
           ref={waveSvgRef}
@@ -906,7 +904,7 @@ export function ShadowingClipMaker({
       </div>
 
       <div className={styles.makerSection}>
-        <strong>Phụ đề có sẵn (.srt / .ass) hoặc chia câu tự động</strong>
+        <strong>Phụ đề</strong>
         <div className={styles.makerRow}>
           <label className={styles.makerField}>
             <span>Nhập tệp phụ đề (.srt / .ass)</span>
@@ -928,7 +926,6 @@ export function ShadowingClipMaker({
             id="maker-subtitle-text"
             rows={3}
             value={subtitleText}
-            placeholder="Dán nội dung SRT hoặc ASS rồi bấm Áp dụng phụ đề"
             onChange={(e) => setSubtitleText(e.target.value)}
           />
         </div>
@@ -948,7 +945,6 @@ export function ShadowingClipMaker({
             id="maker-plain-text"
             rows={2}
             value={plainText}
-            placeholder="おはようございます。今日はいい天気ですね！おげんきですか？"
             onChange={(e) => setPlainText(e.target.value)}
           />
         </div>
@@ -969,7 +965,7 @@ export function ShadowingClipMaker({
 
       <div className={styles.makerSection} data-maker-auto-meta="">
         <div className={styles.waveHead}>
-          <strong>Tự thêm furigana, gắn tag &amp; tuần lộ trình (offline)</strong>
+          <strong>Furigana, tag và tuần lộ trình</strong>
           <button
             type="button"
             className="button"
@@ -982,15 +978,32 @@ export function ShadowingClipMaker({
         </div>
         <p className={styles.makerHint} role="status" data-maker-auto-status="">
           {autoMetaNote ??
-            'Tự sinh furigana, gợi ý tag và tuần lộ trình chạy offline bằng từ điển OpenJLPT trên máy chủ. Chưa có dịch máy tiếng Việt (chờ duyệt gửi ra ngoài).'}
+            'Dùng từ điển OpenJLPT.'}
+        </p>
+
+        <div className={styles.waveHead}>
+          <button
+            type="button"
+            className="button"
+            disabled={translationDisabled}
+            aria-busy={translating}
+            onClick={() => void translateMissingVietnamese()}
+          >
+            {translating ? 'Đang dịch…' : 'Dịch máy tiếng Việt'}
+          </button>
+        </div>
+        <p className={styles.makerHint} role="status">
+          {translationNote ?? (machineTranslationAvailable
+            ? 'Chỉ gửi chữ tới Gemini.'
+            : 'Máy chủ chưa cấu hình khóa Gemini.')}
         </p>
 
         <div className={styles.makerMetaGrid}>
           <div className={styles.makerMetaBox}>
             <strong>Tag clip ({tags.length}/{MAX_CLIP_TAGS})</strong>
-            <div className={styles.makerTagList} aria-label="Danh sách tag đã gắn">
+            <div className={styles.makerTagList} aria-label="Tag đã gắn">
               {tags.length === 0 ? (
-                <span className={styles.makerHint}>Chưa có tag. Chạy phân tích offline hoặc thêm thủ công bên dưới.</span>
+                <span className={styles.makerHint}>Chưa có tag.</span>
               ) : (
                 tags.map((tag) => (
                   <span key={tag} className={styles.makerTagChip} data-maker-tag={tag}>
@@ -1013,7 +1026,6 @@ export function ShadowingClipMaker({
                 aria-label="Thêm tag mới"
                 value={tagInput}
                 maxLength={MAX_CLIP_TAG_LENGTH}
-                placeholder="Nhập tag mới (ví dụ: hội thoại)"
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -1044,7 +1056,7 @@ export function ShadowingClipMaker({
                   setRoadmapWeek(normalizeRoadmapWeek(e.target.value));
                 }}
               >
-                <option value="">Chưa gắn tuần lộ trình</option>
+                <option value="">Chưa gắn tuần</option>
                 {ROADMAP_WEEK_OPTIONS.map((opt) => (
                   <option key={opt.week} value={opt.week}>
                     {opt.label}
@@ -1054,7 +1066,7 @@ export function ShadowingClipMaker({
             </label>
             {weekReason && <p className={styles.makerHint}>{weekReason}</p>}
             {weekCandidates.length > 0 && (
-              <div className={styles.makerCandidateRow} aria-label="Gợi ý tuần lộ trình nhanh">
+              <div className={styles.makerCandidateRow} aria-label="Tuần gợi ý">
                 {weekCandidates.map((cand) => (
                   <button
                     key={cand.week}
@@ -1076,10 +1088,10 @@ export function ShadowingClipMaker({
       </div>
 
       <div className={styles.makerSection}>
-        <strong>Danh sách câu ({segments.length} câu) — kéo chỉnh mốc, sửa furigana và nghe thử</strong>
+        <strong>Danh sách câu ({segments.length})</strong>
         {segments.length === 0 ? (
           <p className={styles.makerHint}>
-            Chưa có câu nào. Nhập tệp .srt/.ass, dán văn bản rồi bấm “Chia câu tự động”, hoặc bấm “+ Thêm câu thủ công”.
+            Chưa có câu nào.
           </p>
         ) : (
           <ol className={styles.makerSegList}>
@@ -1117,50 +1129,22 @@ export function ShadowingClipMaker({
                     </div>
                   </div>
                   <div className={styles.makerSegSliders}>
-                    <label className={styles.makerField}>
-                      <span>Bắt đầu câu {idx + 1} (s)</span>
-                      <input
-                        type="range"
-                        min={prevEnd}
-                        max={Math.max(prevEnd, seg.endMs - MIN_SEGMENT_MS)}
-                        step={50}
-                        value={seg.startMs}
-                        onChange={(e) => updateSegmentBoundary(idx, 'startMs', Number(e.target.value))}
-                      />
-                      <input
-                        type="number"
-                        min={prevEnd / 1000}
-                        max={Math.max(prevEnd, seg.endMs - MIN_SEGMENT_MS) / 1000}
-                        step={0.1}
-                        aria-label={`Mốc bắt đầu câu ${idx + 1}`}
-                        value={toSec(seg.startMs)}
-                        onChange={(e) =>
-                          updateSegmentBoundary(idx, 'startMs', parseSecInput(e.target.value, seg.startMs))
-                        }
-                      />
-                    </label>
-                    <label className={styles.makerField}>
-                      <span>Kết thúc câu {idx + 1} (s)</span>
-                      <input
-                        type="range"
-                        min={Math.min(nextStart, seg.startMs + MIN_SEGMENT_MS)}
-                        max={nextStart}
-                        step={50}
-                        value={seg.endMs}
-                        onChange={(e) => updateSegmentBoundary(idx, 'endMs', Number(e.target.value))}
-                      />
-                      <input
-                        type="number"
-                        min={Math.min(nextStart, seg.startMs + MIN_SEGMENT_MS) / 1000}
-                        max={nextStart / 1000}
-                        step={0.1}
-                        aria-label={`Mốc kết thúc câu ${idx + 1}`}
-                        value={toSec(seg.endMs)}
-                        onChange={(e) =>
-                          updateSegmentBoundary(idx, 'endMs', parseSecInput(e.target.value, seg.endMs))
-                        }
-                      />
-                    </label>
+                    {([{
+                      field: 'startMs', label: 'bắt đầu', min: prevEnd,
+                      max: Math.max(prevEnd, seg.endMs - MIN_SEGMENT_MS),
+                    }, {
+                      field: 'endMs', label: 'kết thúc',
+                      min: Math.min(nextStart, seg.startMs + MIN_SEGMENT_MS), max: nextStart,
+                    }] as const).map(({ field, label, min, max }) => (
+                        <label key={field} className={styles.makerField}>
+                          <span>Mốc {label} câu {idx + 1} (s)</span>
+                          <input type="range" min={min} max={max} step={50} value={seg[field]}
+                            onChange={(e) => updateSegmentBoundary(idx, field, Number(e.target.value))} />
+                          <input type="number" min={min / 1000} max={max / 1000} step={0.1}
+                            aria-label={`Mốc ${label} câu ${idx + 1}`} value={toSec(seg[field])}
+                            onChange={(e) => updateSegmentBoundary(idx, field, parseSecInput(e.target.value, seg[field]))} />
+                        </label>
+                    ))}
                   </div>
                   <div className={styles.makerSegText}>
                     <label className={styles.makerField}>
@@ -1174,7 +1158,7 @@ export function ShadowingClipMaker({
                       />
                     </label>
                     <label className={styles.makerField}>
-                      <span>Tiếng Việt (tùy chọn — chưa dịch máy)</span>
+                      <span>Tiếng Việt (tùy chọn)</span>
                       <input
                         type="text"
                         value={seg.vi ?? ''}
@@ -1183,6 +1167,8 @@ export function ShadowingClipMaker({
                       />
                     </label>
                   </div>
+                  {seg.vi && seg.method === 'machine' && <MachineViLabel />}
+                  {seg.en && <p lang="en">{seg.en}</p>}
                   <label className={styles.makerField}>
                     <span>Furigana câu {idx + 1} (cú pháp {'{chữ|cách đọc}'})</span>
                     <input
@@ -1191,27 +1177,17 @@ export function ShadowingClipMaker({
                       aria-label={`Furigana câu ${idx + 1}`}
                       value={seg.furigana ?? ''}
                       maxLength={1200}
-                      placeholder="Tự sinh offline hoặc nhập dạng {base|reading}"
                       onChange={(e) => updateSegmentField(idx, 'furigana', e.target.value)}
                     />
                   </label>
                   {trimmedFuri &&
                     (parsedFuri ? (
                       <p className={styles.makerRubyPreview} lang="ja" data-maker-ruby-preview={idx}>
-                        {parsedFuri.map((part, pIdx) =>
-                          part.reading ? (
-                            <ruby key={pIdx}>
-                              {part.text}
-                              <rt>{part.reading}</rt>
-                            </ruby>
-                          ) : (
-                            <Fragment key={pIdx}>{part.text}</Fragment>
-                          ),
-                        )}
+                        {renderFuriganaParts(parsedFuri)}
                       </p>
                     ) : (
                       <p className={styles.makerWarn} role="alert">
-                        Furigana chưa khớp chữ gốc câu {idx + 1}. Hãy giữ nguyên chữ gốc tiếng Nhật và dùng cú pháp {'{base|reading}'}.
+                        Furigana phải khớp chữ gốc câu {idx + 1}.
                       </p>
                     ))}
                 </li>
@@ -1223,13 +1199,13 @@ export function ShadowingClipMaker({
 
       <div className={styles.makerFooter}>
         <p className={styles.status} role="status">
-          {status ?? (draftCheck.ok ? 'Sẵn sàng lưu clip vào kho Shadowing.' : draftCheck.message)}
+          {status ?? (draftCheck.ok ? 'Sẵn sàng lưu clip.' : draftCheck.message)}
         </p>
         <div className={styles.actions}>
           <button
             type="button"
             className="button primary"
-            disabled={submitting || !draftCheck.ok || (kind === 'file' && !file)}
+            disabled={submitting || translating || !draftCheck.ok || (kind === 'file' && !file)}
             onClick={() => void handleSave()}
           >
             {submitting ? 'Đang lưu…' : 'Lưu clip vào kho'}

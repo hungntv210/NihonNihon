@@ -55,6 +55,8 @@ export type DraftSegment = {
   kana?: string | null;
   speaker?: string | null;
   vi?: string | null;
+  en?: string | null;
+  method?: 'machine';
 };
 
 export type ClipDraftInput = {
@@ -91,6 +93,8 @@ export type NormalizedClipDraft = {
     kana: string | null;
     speaker: string | null;
     vi: string | null;
+    en?: string;
+    method?: 'machine';
   }[];
 };
 
@@ -817,7 +821,12 @@ export function validateClipDraft(input: ClipDraftInput): ValidationResult<Norma
     const kana = explicitKana ?? (furigana ? furiganaToKana(furigana).slice(0, 400) : null);
     const speaker = typeof seg.speaker === 'string' && seg.speaker.trim() ? seg.speaker.trim().slice(0, 60) : null;
     const vi = typeof seg.vi === 'string' && seg.vi.trim() ? seg.vi.trim().slice(0, 400) : null;
-    normalizedSegments.push({ id, startMs, endMs, ja, furigana, kana, speaker, vi });
+    const en = typeof seg.en === 'string' ? seg.en.trim() : '';
+    normalizedSegments.push({
+      id, startMs, endMs, ja, furigana, kana, speaker, vi,
+      ...(en ? { en } : {}),
+      ...(vi && seg.method === 'machine' ? { method: 'machine' as const } : {}),
+    });
   }
 
   return {

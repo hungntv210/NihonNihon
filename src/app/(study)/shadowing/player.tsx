@@ -1,11 +1,11 @@
 'use client';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Clip, ClipSegment } from './clip-model.ts';
+import { CaptionTranslations, renderFuriganaParts } from './caption-translations.tsx';
 import {
   parseFuriganaNotation,
   parsePositionedFurigana,
   sliceFuriganaRange,
-  type FuriganaPart,
 } from './auto-meta-model.ts';
 import { segmentAtIn, shouldRepeat, updatePlayback, SEEK_TOLERANCE } from './playback.ts';
 import {
@@ -73,19 +73,6 @@ declare global {
 const DONE_MSG = 'Đã nghe xong đoạn. Bạn có thể ghi âm nói thử.';
 const YOUTUBE_WAVE_NOTE = 'Clip YouTube nhúng không trích xuất được âm thanh gốc; chỉ hiển thị sóng âm giọng của bạn.';
 const stopTracks = (s: MediaStream | null | undefined) => s?.getTracks().forEach((t) => t.stop());
-
-function renderFuriganaParts(parts: readonly FuriganaPart[]): ReactNode {
-  return parts.map((part, idx) =>
-    part.reading ? (
-      <ruby key={idx}>
-        {part.text}
-        <rt>{part.reading}</rt>
-      </ruby>
-    ) : (
-      <Fragment key={idx}>{part.text}</Fragment>
-    ),
-  );
-}
 
 export function ShadowingPlayer({
   clip,
@@ -1145,10 +1132,7 @@ export function ShadowingPlayer({
                 {caption.kana ? renderTokens(caption.kana, caption.kanaTokens, caption) : 'Chưa có phụ đề kana.'}
               </p>
             )}
-            {(subtitles === 'both' || subtitles === 'vi') && (
-              <p lang="vi">{caption.vi ?? 'Chưa có bản dịch Việt.'}</p>
-            )}
-            {subtitles === 'off' && <p>Đã ẩn phụ đề</p>}
+            <CaptionTranslations line={caption} mode={subtitles} />
             {canLookupCaption && <p className={styles.lookupHint}>Chạm vào từ tiếng Nhật để tra nhanh</p>}
           </div>
           <p className={styles.progress}>
@@ -1284,7 +1268,7 @@ export function ShadowingPlayer({
                       ? renderFuriganaParts(parseFuriganaNotation(sentence.ja, sentence.furigana))
                       : sentence.ja}
                   </span>
-                  <span>{sentence.vi}</span>
+                  <CaptionTranslations line={sentence} mode={subtitles} inList />
                   {takes[index] && <small>Đã ghi âm</small>}
                   {Boolean(clipHistory.pinned[sentence.id]) && <small>Đã ghim</small>}
                   {playing && active === index && <small>Đang phát</small>}

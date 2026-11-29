@@ -1,15 +1,15 @@
 import {demo} from './demo.ts';
 import type {SentenceToken} from '../common-tools/lookup-popup-model.ts';
 export {SEEK_TOLERANCE,playbackTime,updatePlayback,type PlaybackSession} from './playback.ts';
-export type ClipSegment={id:string;start:number;end:number;ja:string;furigana?:string|null;kana:string|null;speaker:string|null;vi:string|null;tokens?:SentenceToken[];kanaTokens?:SentenceToken[]};
+export type ClipSegment={id:string;start:number;end:number;ja:string;furigana?:string|null;kana:string|null;speaker:string|null;vi:string|null;en?:string|null;method?:'machine';tokens?:SentenceToken[];kanaTokens?:SentenceToken[]};
 export type Clip={id:string;title:string;level:string;topic:string;tags?:string[];roadmapWeek?:number|null;duration:number;start:number;end:number;isDemo:boolean;attribution:string;license:string;mediaUrl:string|null;youtubeId:string|null;segments:ClipSegment[]};
 export const syntheticClip:Clip={...demo,start:0,end:demo.duration,id:'demo',level:'N5',topic:'Thử thao tác',isDemo:true,attribution:'Video tổng hợp tự tạo',license:'Original synthetic fixture',mediaUrl:'/shadowing/media',youtubeId:null,segments:demo.segments.map((s,i)=>({...s,id:'demo-'+i,kana:null,speaker:null}))};
 export function parsePrivateClip(id:string,metadata:unknown):Clip{
- const m=metadata as {title:string;level?:string;topic?:string;duration_ms:number;clip_start_ms:number;clip_end_ms:number;origin:{kind:string;attribution:string;license:string;sha256:string};segments:{id:string;ja:string;kana?:string;speaker?:string;vi?:string;start_ms:number;end_ms:number}[]};
+ const m=metadata as {title:string;level?:string;topic?:string;duration_ms:number;clip_start_ms:number;clip_end_ms:number;origin:{kind:string;attribution:string;license:string;sha256:string};segments:{id:string;ja:string;kana?:string;speaker?:string;vi?:string;en?:string;start_ms:number;end_ms:number}[]};
  if(!m||!m.title||m.origin?.kind!=='file'||!m.origin.attribution||!m.origin.license||!/^[a-f0-9]{64}$/.test(m.origin.sha256)||!Number.isSafeInteger(m.duration_ms)||m.duration_ms<=0||!Array.isArray(m.segments)||!m.segments.length)throw Error('INVALID_PRIVATE_CLIP');
  if(!Number.isSafeInteger(m.clip_start_ms)||!Number.isSafeInteger(m.clip_end_ms)||m.clip_start_ms<0||m.clip_end_ms>m.duration_ms||m.clip_end_ms-m.clip_start_ms<10000||m.clip_end_ms-m.clip_start_ms>60000)throw Error('INVALID_CLIP_RANGE_10_TO_60_SECONDS');
  let previous=m.clip_start_ms;const seen=new Set<string>();
- const segments=m.segments.map(s=>{if(!s.id||seen.has(s.id)||!s.ja?.trim()||!Number.isSafeInteger(s.start_ms)||!Number.isSafeInteger(s.end_ms)||s.start_ms<previous||s.end_ms<=s.start_ms||s.end_ms>m.clip_end_ms)throw Error('INVALID_CLIP_TIMING');seen.add(s.id);previous=s.end_ms;return {id:s.id,start:s.start_ms/1000,end:s.end_ms/1000,ja:s.ja,kana:s.kana??null,speaker:s.speaker??null,vi:s.vi??null};});
+ const segments=m.segments.map(s=>{if(!s.id||seen.has(s.id)||!s.ja?.trim()||!Number.isSafeInteger(s.start_ms)||!Number.isSafeInteger(s.end_ms)||s.start_ms<previous||s.end_ms<=s.start_ms||s.end_ms>m.clip_end_ms)throw Error('INVALID_CLIP_TIMING');seen.add(s.id);previous=s.end_ms;return {id:s.id,start:s.start_ms/1000,end:s.end_ms/1000,ja:s.ja,kana:s.kana??null,speaker:s.speaker??null,vi:s.vi??null,...(typeof s.en==='string'&&s.en.trim()?{en:s.en}:{})};});
  return {id,title:m.title,level:m.level??'',topic:m.topic??'',duration:m.duration_ms/1000,start:m.clip_start_ms/1000,end:m.clip_end_ms/1000,isDemo:false,attribution:m.origin.attribution,license:m.origin.license,mediaUrl:'/shadowing/media?clip='+encodeURIComponent(id),youtubeId:null,segments};
 }
 export function parseYoutubeClip(metadata:unknown):Clip{

@@ -1458,3 +1458,26 @@ Checked merge commit `4a5f5fa3373cc09512c181fd16515ba873a9c2a9` on branch `naeto
 - Audio TTS verified via code (`src/app/(study)/grammar/[id]/page.tsx:206-235` renders `<Speak text={example.japanese} />` at line 233 for every example; `src/app/(study)/grammar/speak.tsx:4-49` selects `/^ja(?:-|$)/i` voice, speaks `ja-JP` at rate `0.85`, no autoplay, explicit disabled fallback with `role="status"` when no Japanese voice exists) and Playwright on the clean build (`src/app/(study)/grammar/browser-check.ts` PASS; headless Chromium DOM check on `/grammar/wa`, `/grammar/ga-subject`, `/grammar/o` confirmed 3/3 examples render `button[aria-label="Nghe câu tiếng Nhật"]`, invoke `ja-JP` speechSynthesis at rate `0.85` when a Japanese voice is present, and stay disabled with fallback status when absent; 0 browser errors). Real-device mobile audio playback is out of scope and tracked in the device checklist.
 - Ticked `docs/features/g1-grammar.md` line 19 (`grammar:19`); G1 checklist progress: 99/112 to 100/112. No example sentence text copied.
 - `node tools/check-route-scope.mjs origin/master naetoru/grammar-19-tick`: PASS (3 changed files including this append-only verification entry). This append-only record is the sole change after `8919ada53e5df99af616e0178c548b23dea6ec00`.
+
+## 2026-11-29 Shadowing Vietnamese machine translation (shadowing:33)
+
+- Checked implementation: `a36cecd7a022677c89d60f1779aca95603c501ea`. Isolated Windows worktree, Node v24.10.0. Full check from 10:52:57 to 10:54:41 ICT (UTC+07:00).
+- `npm run check` exit 0: typecheck PASS; tests 449/449 (22 prototype + 427 core/route); production webpack build PASS; app gate 16/16 PASS.
+- `node --import tsx "src/app/(study)/shadowing/browser-check.ts"` PASS 31/31 on the checked build. Mocked translation covers the label in the draft and player, manual edit, reload and subtitle hiding. Focused server tests cover missing key, auth and origin, count and index mismatch, and exactly one text-only request.
+- Library dry-run on the configured home library: 0 eligible sentences from 3 clips and 16 total sentences. No live Gemini call or batch run. A 390px clip maker screenshot is stored under gitignored `data/reports/`.
+- The Gemini dialogue prompt is absent from emitted browser JavaScript. Route ownership and diff checks passed.
+
+
+## 2026-11-29 Shadowing browser budget follow-up (PR #130)
+
+- Checked implementation: `ad551baeaedc75ef5f9f99068e051036c74ae1ea`. Isolated Windows worktree, Node v24.10.0, 11:04:01–11:05:50 ICT (UTC+07:00).
+- Clean `npm run check` exit 0: typecheck PASS; 449/449 tests (22 prototype + 427 core/route) PASS; webpack build PASS; app gate 16/16 PASS.
+- Shadowing Playwright browser check PASS 31/31 with the new build and fresh 390px/1440px screenshots. The Gemini dialogue prompt remains absent from emitted browser JavaScript.
+- Summed gzip of emitted browser chunks in the same worktree: 473,451 bytes at base `5f1f7be`, 474,394 bytes at initial implementation `a36cecd`, and 473,443 bytes at `ad551ba`, under the existing 473,494-byte budget.
+
+## 2026-11-29 PR #130 synchronization with master
+
+- Checked merge commit `07797a91f8fdbe27a261f27e71f8a163885832b2`, incorporating `origin/master` `961a1adf9cec7a3b6c8134d02d36b511c9e076a9`, in a dedicated detached temporary worktree on Windows x64, Node v24.10.0, npm 11.6.1, with a fresh `.next`.
+- `npm run check` passed with exit 0 from 2026-11-29T11:53:13+07:00 to 2026-11-29T11:55:17+07:00 (ICT, UTC+07:00): typecheck PASS; tests 449/449 (22/22 prototype + 427/427 core/route, 0 failed, 0 skipped); production webpack build PASS; app gate 16/16 PASS.
+- The documentation conflict was resolved by retaining the entire master verification document, including the grammar:19 entry, then appending both unchanged PR #130 verification entries. Shadowing source, its batch tool and its feature checklist are unchanged from `e88609afe3810c820e0cae61253061c07dc572e4`.
+- Route scope PASS: exactly the same 21 changed paths as before synchronization. Local merge-tree is conflict-free. No merge of the PR, deployment or live translation batch was performed. Only this append-only audit entry changed after the checked commit.
