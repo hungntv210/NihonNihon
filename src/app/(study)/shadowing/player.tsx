@@ -1,12 +1,11 @@
 'use client';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Clip, ClipSegment } from './clip-model.ts';
-import { CaptionTranslations } from './caption-translations.tsx';
+import { CaptionTranslations, renderFuriganaParts } from './caption-translations.tsx';
 import {
   parseFuriganaNotation,
   parsePositionedFurigana,
   sliceFuriganaRange,
-  type FuriganaPart,
 } from './auto-meta-model.ts';
 import { segmentAtIn, shouldRepeat, updatePlayback, SEEK_TOLERANCE } from './playback.ts';
 import {
@@ -74,19 +73,6 @@ declare global {
 const DONE_MSG = 'Đã nghe xong đoạn. Bạn có thể ghi âm nói thử.';
 const YOUTUBE_WAVE_NOTE = 'Clip YouTube nhúng không trích xuất được âm thanh gốc; chỉ hiển thị sóng âm giọng của bạn.';
 const stopTracks = (s: MediaStream | null | undefined) => s?.getTracks().forEach((t) => t.stop());
-
-function renderFuriganaParts(parts: readonly FuriganaPart[]): ReactNode {
-  return parts.map((part, idx) =>
-    part.reading ? (
-      <ruby key={idx}>
-        {part.text}
-        <rt>{part.reading}</rt>
-      </ruby>
-    ) : (
-      <Fragment key={idx}>{part.text}</Fragment>
-    ),
-  );
-}
 
 export function ShadowingPlayer({
   clip,

@@ -1,4 +1,12 @@
+import { Fragment } from 'react';
+import type { FuriganaPart } from './auto-meta-model.ts';
 import type { ClipSegment } from './clip-model.ts';
+
+export function renderFuriganaParts(parts: readonly FuriganaPart[]) {
+  return parts.map((part, index) => part.reading
+    ? <ruby key={index}>{part.text}<rt>{part.reading}</rt></ruby>
+    : <Fragment key={index}>{part.text}</Fragment>);
+}
 
 export function MachineViLabel() {
   return <small className="source-label">Dịch máy</small>;
