@@ -1437,6 +1437,12 @@ Checked merge commit `4a5f5fa3373cc09512c181fd16515ba873a9c2a9` on branch `naeto
 - Ticked `docs/features/g1-grammar.md` line 42 (`[x]`); left line 19 open (`[ ]`, real-device audio playback unverified). No question or exercise content copied.
 - `node tools/check-route-scope.mjs origin/master naetoru/grammar-42-tick`: PASS (3 changed files including this append-only verification entry). This append-only record is the sole change after `ed1f41102316f353b9eaaa14241a2d9b749496c2`.
 
+## Reviewed vocabulary meaning supplement (Pokabu, 2026-11-28)
+
+- Checked commit `427d477a82f70594e1d3fdf59928875e1c1b7f35` on Windows with Node v24.10.0. The cold run started 14:24:34 and ended 14:26:03 ICT (UTC+07:00).
+- `npm run check` exited 0. Typecheck passed, tests passed 442/442 (22 prototype and 420 core and route), webpack build passed, and the app gate passed 16/16.
+- Regression coverage checks the hash-bound meaning, its provenance, both search surfaces, the original report state, and frozen catalog selection. The single reviewed item passed a read-only snapshot check with the existing examples preserved.
+
 ## Vocabulary example coverage (vocab:21) — 2026-11-28
 
 - Checked commit `dc202807cb739ba0b60ab96ed4ec924d88c5d655` from master `f1c210d83ace6151a1f2f5c0c93c51c43820fed5` on Windows x64, Node v24.10.0 and npm 11.6.1, with a clean `.next`.
