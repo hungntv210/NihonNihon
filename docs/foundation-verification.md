@@ -1458,3 +1458,11 @@ Checked merge commit `4a5f5fa3373cc09512c181fd16515ba873a9c2a9` on branch `naeto
 - `node --import tsx "src/app/(study)/shadowing/browser-check.ts"` PASS 31/31 on the checked build. Mocked translation covers the label in the draft and player, manual edit, reload and subtitle hiding. Focused server tests cover missing key, auth and origin, count and index mismatch, and exactly one text-only request.
 - Library dry-run on the configured home library: 0 eligible sentences from 3 clips and 16 total sentences. No live Gemini call or batch run. A 390px clip maker screenshot is stored under gitignored `data/reports/`.
 - The Gemini dialogue prompt is absent from emitted browser JavaScript. Route ownership and diff checks passed.
+
+
+## 2026-11-29 Shadowing browser budget follow-up (PR #130)
+
+- Checked implementation: `ad551baeaedc75ef5f9f99068e051036c74ae1ea`. Isolated Windows worktree, Node v24.10.0, 11:04:01–11:05:50 ICT (UTC+07:00).
+- Clean `npm run check` exit 0: typecheck PASS; 449/449 tests (22 prototype + 427 core/route) PASS; webpack build PASS; app gate 16/16 PASS.
+- Shadowing Playwright browser check PASS 31/31 with the new build and fresh 390px/1440px screenshots. The Gemini dialogue prompt remains absent from emitted browser JavaScript.
+- Summed gzip of emitted browser chunks in the same worktree: 473,451 bytes at base `5f1f7be`, 474,394 bytes at initial implementation `a36cecd`, and 473,443 bytes at `ad551ba`, under the existing 473,494-byte budget.
