@@ -1449,3 +1449,12 @@ Checked merge commit `4a5f5fa3373cc09512c181fd16515ba873a9c2a9` on branch `naeto
 - `npm run check` passed from 2026-11-28T14:16:36+07:00 to 2026-11-28T14:18:05+07:00. Typecheck, prototype tests 22/22, core and route tests 419/419, production build, and app gate 16/16 passed.
 - Read-only production gap report at 2026-11-28T14:16:10+07:00 found 4,741 N5–N2 vocabulary entries and 8,923 examples. All five vocabulary gap counts were zero. Production DB SHA-256: `37f69eb026ba88547b0c522a13dfb39d02279cb7d401125e745203d86e5a7a24`. Supplement SHA-256: `d160b51ffeeabfaa27715a5a4a698e2faf52633cdc9cedba9bb510a566720c6d`.
 - G1 checklist progress: 98/112 to 99/112. Route scope passed for the checklist, branch registration, and this append-only verification entry.
+
+
+## 2026-11-29 Shadowing Vietnamese machine translation (shadowing:33)
+
+- Checked implementation: `a36cecd7a022677c89d60f1779aca95603c501ea`. Isolated Windows worktree, Node v24.10.0. Full check from 10:52:57 to 10:54:41 ICT (UTC+07:00).
+- `npm run check` exit 0: typecheck PASS; tests 449/449 (22 prototype + 427 core/route); production webpack build PASS; app gate 16/16 PASS.
+- `node --import tsx "src/app/(study)/shadowing/browser-check.ts"` PASS 31/31 on the checked build. Mocked translation covers the label in the draft and player, manual edit, reload and subtitle hiding. Focused server tests cover missing key, auth and origin, count and index mismatch, and exactly one text-only request.
+- Library dry-run on the configured home library: 0 eligible sentences from 3 clips and 16 total sentences. No live Gemini call or batch run. A 390px clip maker screenshot is stored under gitignored `data/reports/`.
+- The Gemini dialogue prompt is absent from emitted browser JavaScript. Route ownership and diff checks passed.
