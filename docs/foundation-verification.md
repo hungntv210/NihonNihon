@@ -1474,3 +1474,10 @@ Checked merge commit `4a5f5fa3373cc09512c181fd16515ba873a9c2a9` on branch `naeto
 - Clean `npm run check` exit 0: typecheck PASS; 449/449 tests (22 prototype + 427 core/route) PASS; webpack build PASS; app gate 16/16 PASS.
 - Shadowing Playwright browser check PASS 31/31 with the new build and fresh 390px/1440px screenshots. The Gemini dialogue prompt remains absent from emitted browser JavaScript.
 - Summed gzip of emitted browser chunks in the same worktree: 473,451 bytes at base `5f1f7be`, 474,394 bytes at initial implementation `a36cecd`, and 473,443 bytes at `ad551ba`, under the existing 473,494-byte budget.
+
+## 2026-11-29 PR #130 synchronization with master
+
+- Checked merge commit `07797a91f8fdbe27a261f27e71f8a163885832b2`, incorporating `origin/master` `961a1adf9cec7a3b6c8134d02d36b511c9e076a9`, in a dedicated detached temporary worktree on Windows x64, Node v24.10.0, npm 11.6.1, with a fresh `.next`.
+- `npm run check` passed with exit 0 from 2026-11-29T11:53:13+07:00 to 2026-11-29T11:55:17+07:00 (ICT, UTC+07:00): typecheck PASS; tests 449/449 (22/22 prototype + 427/427 core/route, 0 failed, 0 skipped); production webpack build PASS; app gate 16/16 PASS.
+- The documentation conflict was resolved by retaining the entire master verification document, including the grammar:19 entry, then appending both unchanged PR #130 verification entries. Shadowing source, its batch tool and its feature checklist are unchanged from `e88609afe3810c820e0cae61253061c07dc572e4`.
+- Route scope PASS: exactly the same 21 changed paths as before synchronization. Local merge-tree is conflict-free. No merge of the PR, deployment or live translation batch was performed. Only this append-only audit entry changed after the checked commit.
