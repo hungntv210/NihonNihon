@@ -122,6 +122,7 @@ type ManifestSegmentInput = {
   kana?: string | null;
   speaker?: string | null;
   vi?: string | null;
+  en?: string | null;
 };
 
 type ManifestClipEntry = {
@@ -537,6 +538,7 @@ function normalizeManualSegments(rawSegments: readonly ManifestSegmentInput[]): 
       kana: typeof seg.kana === 'string' && seg.kana.trim() ? seg.kana.normalize('NFC').trim() : null,
       speaker: typeof seg.speaker === 'string' && seg.speaker.trim() ? seg.speaker.normalize('NFC').trim() : null,
       vi: typeof seg.vi === 'string' && seg.vi.trim() ? seg.vi.normalize('NFC').trim() : null,
+      ...(typeof seg.en === 'string' && seg.en.trim() ? { en: seg.en.normalize('NFC').trim() } : {}),
     });
   }
   return out;

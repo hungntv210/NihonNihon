@@ -30,8 +30,9 @@ Tính năng chủ lực: luyện nói theo từng câu của đoạn hội tho�
   - Đã có trình chọn đoạn kéo thả trên sóng âm (tái sử dụng bộ giải mã/tính peak của `#112`) và parser thuần `.srt`/`.ass` kèm xử lý tệp lỗi; máy nhà chưa cài bộ chạy Whisper cục bộ nên nút Whisper được ẩn, không cài thêm dependency nặng và không gửi audio ra dịch vụ ngoài.
 - [x] Chia câu tự động, kéo chỉnh mốc thời gian
   - Đã có chia câu tự động từ phụ đề hoặc theo dấu `。！？`, thanh kéo + ô chỉnh mốc `start`/`end` từng câu chống chồng/ngoài biên, nghe thử từng câu và lưu thẳng vào kho Shadowing để luyện ngay.
-- [ ] Tự thêm furigana, dịch máy tiếng Việt, gắn tag, gắn vào tuần lộ trình
-  - Đã có phần offline trên máy chủ (`/api/shadowing/clips/analyze`, không gọi dịch vụ ngoài): tự sinh furigana theo từng câu bằng `kuromoji` phía server (hỗ trợ chỉnh sửa `{base|reading}` và xem trước `<ruby>` trước khi lưu, hiển thị `<ruby>` trên player và tôn trọng chế độ ẩn furigana), gợi ý cấp độ + tag từ danh mục OpenJLPT nội bộ (thêm/xóa tự do trước khi lưu) và gợi ý tuần lộ trình 87 tuần (`today-roadmap`, cho phép chọn lại/bỏ gắn); còn thiếu: dịch máy tiếng Việt (chờ duyệt gửi ra ngoài).
+- [x] Tự thêm furigana, dịch máy tiếng Việt, gắn tag, gắn vào tuần lộ trình
+  - Đã có phần offline trên máy chủ (`/api/shadowing/clips/analyze`, không gọi dịch vụ ngoài): tự sinh furigana theo từng câu bằng `kuromoji` phía server (hỗ trợ chỉnh sửa `{base|reading}` và xem trước `<ruby>` trước khi lưu, hiển thị `<ruby>` trên player và tôn trọng chế độ ẩn furigana), gợi ý cấp độ + tag từ danh mục OpenJLPT nội bộ (thêm/xóa tự do trước khi lưu) và gợi ý tuần lộ trình 87 tuần (`today-roadmap`, cho phép chọn lại/bỏ gắn).
+  - Trình tạo clip gửi chữ của cả hội thoại tới Gemini trong một yêu cầu và điền riêng các câu thiếu tiếng Việt. Nhãn “Dịch máy” được lưu theo câu và bỏ khi chỉnh tay. Tiếng Anh được giữ khi có. Công cụ dịch lô có `--dry-run` và ghi kết quả dịch vào tệp riêng ngoài Git.
 
 **Player**
 - [x] Danh sách câu, câu đang phát được làm nổi

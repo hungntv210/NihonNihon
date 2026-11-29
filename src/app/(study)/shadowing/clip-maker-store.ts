@@ -49,6 +49,8 @@ export type StoredUserClip = {
     kana: string | null;
     speaker: string | null;
     vi: string | null;
+    en?: string;
+    method?: 'machine';
   }[];
 };
 
@@ -286,6 +288,8 @@ export function toPlayableClip(record: StoredUserClip): Clip {
       kana: seg.kana ?? (seg.furigana ? furiganaToKana(seg.furigana) : null),
       speaker: seg.speaker,
       vi: seg.vi,
+      ...(seg.en ? { en: seg.en } : {}),
+      ...(seg.vi && seg.method === 'machine' ? { method: seg.method } : {}),
     })),
   };
 }
@@ -401,7 +405,9 @@ function sameStoredSegments(
       (sa.furigana ?? null) !== (sb.furigana ?? null) ||
       (sa.kana ?? null) !== (sb.kana ?? null) ||
       (sa.speaker ?? null) !== (sb.speaker ?? null) ||
-      (sa.vi ?? null) !== (sb.vi ?? null)
+      (sa.vi ?? null) !== (sb.vi ?? null) ||
+      (sa.en ?? null) !== (sb.en ?? null) ||
+      sa.method !== sb.method
     ) {
       return false;
     }

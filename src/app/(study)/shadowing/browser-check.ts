@@ -24,7 +24,7 @@ const port = await new Promise<number>(resolve => {
 });
 const origin = `http://127.0.0.1:${port}`, password = randomBytes(24).toString('hex');
 const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
-  env: { ...process.env, APP_ORIGIN: origin, NIHON_DB_PATH: dbPath, NIHON_YOUTUBE_CLIP_PATH: youtubeFile, NIHON_DB_ROLE: 'snapshot', NIHON_PASSWORD_HASH: hashPassword(password), SESSION_SECRET: randomBytes(32).toString('hex'), NIHON_SETTINGS_PATH: path.join(directory, 'settings.json'), NIHON_ROADMAP_PATH: path.join(directory, 'roadmap.json'), NIHON_LOOKUP_CONTEXT_PATH: path.join(directory, 'lookup-sentences.json'), NIHON_RECORDINGS_DIR: path.join(directory, 'recordings'), NIHON_BACKUP_DIR: path.join(directory, 'backups'), NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+  env: { ...process.env, APP_ORIGIN: origin, NIHON_DB_PATH: dbPath, NIHON_YOUTUBE_CLIP_PATH: youtubeFile, NIHON_DB_ROLE: 'snapshot', NIHON_PASSWORD_HASH: hashPassword(password), SESSION_SECRET: randomBytes(32).toString('hex'), NIHON_SETTINGS_PATH: path.join(directory, 'settings.json'), NIHON_ROADMAP_PATH: path.join(directory, 'roadmap.json'), NIHON_LOOKUP_CONTEXT_PATH: path.join(directory, 'lookup-sentences.json'), NIHON_RECORDINGS_DIR: path.join(directory, 'recordings'), NIHON_BACKUP_DIR: path.join(directory, 'backups'), NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', GEMINI_API_KEY: 'browser-fixture-key' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
 });
 let log = ''; child.stdout.on('data', data => log += data); child.stderr.on('data', data => log += data);
 const chrome = process.env.CHROME_PATH ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined);
@@ -331,13 +331,33 @@ try {
   await maker.getByLabel('Hoặc dán nội dung .srt / .ass', { exact: true }).fill('1\n00:00:00,000 --> 00:00:04,000\n学生は本を見ます。\n\n2\n00:00:04,500 --> 00:00:08,500\n今日はいい天気ですね。');
   await maker.getByRole('button', { name: 'Áp dụng phụ đề .srt/.ass', exact: true }).click();
   await maker.locator('[data-maker-segment="1"]').waitFor();
-  // Verify offline auto-meta fills furigana, ruby preview, OpenJLPT tags, roadmap week, and honest no-MT note
+  // Verify offline auto-meta and the separate, mocked machine translation action.
   await maker.locator('[data-maker-ruby-preview="0"] ruby rt').first().waitFor();
   assert.equal(await maker.getByLabel('Furigana câu 1', { exact: true }).inputValue(), '{学生|がくせい}は{本|ほん}を{見|み}ます。');
   assert.equal(await maker.getByLabel('Furigana câu 2', { exact: true }).inputValue(), '{今日|きょう}はいい{天気|てんき}ですね。');
   await maker.locator('[data-maker-tag="N5"]').waitFor();
   assert.ok(Number(await maker.getByLabel('Tuần lộ trình', { exact: true }).inputValue()) >= 1);
-  assert.match(await maker.locator('[data-maker-auto-status]').innerText(), /chưa có dịch máy tiếng Việt/);
+  assert.match(await maker.locator('[data-maker-auto-status]').innerText(), /xử lý offline/);
+  let translationRequests = 0;
+  await page.route('**/shadowing/machine-vi', async (route) => {
+    translationRequests++;
+    assert.equal(route.request().method(), 'POST');
+    assert.deepEqual(route.request().postDataJSON().map((line: Record<string, unknown>) => Object.keys(line).sort()),
+      [['ja', 'speaker', 'vi'], ['ja', 'speaker', 'vi']]);
+    await route.fulfill({ json: { translations: [
+      { index: 0, vi: 'Bản dịch mẫu 1', method: 'machine' },
+      { index: 1, vi: 'Bản dịch mẫu 2', method: 'machine' },
+    ] } });
+  });
+  const firstDraft = maker.locator('[data-maker-segment="0"]');
+  const secondDraft = maker.locator('[data-maker-segment="1"]');
+  await maker.getByRole('button', { name: 'Dịch máy tiếng Việt', exact: true }).click();
+  await firstDraft.getByText('Dịch máy', { exact: true }).waitFor();
+  await secondDraft.getByText('Dịch máy', { exact: true }).waitFor();
+  assert.equal(translationRequests, 1);
+  await secondDraft.getByLabel('Tiếng Việt (tùy chọn)', { exact: true }).fill('Bản dịch đã sửa');
+  assert.equal(await secondDraft.getByText('Dịch máy', { exact: true }).count(), 0);
+  assert.equal(await firstDraft.getByText('Dịch máy', { exact: true }).count(), 1);
   // User edits furigana, deletes an auto tag, adds custom tag, and changes roadmap week before saving
   await maker.getByLabel('Furigana câu 2', { exact: true }).fill('{今日|こんにち}はいい{天気|てんき}ですね。');
   assert.match(await maker.locator('[data-maker-ruby-preview="1"]').innerText(), /こんにち/);
@@ -356,6 +376,7 @@ try {
   await page.evaluate(() => document.fonts.ready);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: 'data/reports/shadowing-clip-maker-mobile-390.png', fullPage: true });
+  await firstDraft.screenshot({ path: 'data/reports/shadowing-machine-vi-390.png' });
   await page.setViewportSize({ width: 1440, height: 1080 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: 'data/reports/shadowing-clip-maker-desktop-1440.png', fullPage: true });
@@ -366,6 +387,17 @@ try {
   assert.match(await savedCard.innerText(), /tự gắn/);
   await page.getByLabel('Phụ đề mẫu', { exact: true }).locator('ruby rt').first().waitFor();
   assert.match(await page.getByLabel('Phụ đề mẫu', { exact: true }).innerText(), /がくせい/);
+  const captions = page.getByLabel('Phụ đề mẫu', { exact: true });
+  const subtitleMode = page.getByLabel('Phụ đề', { exact: true });
+  await subtitleMode.selectOption('both');
+  await captions.getByText('Dịch máy', { exact: true }).waitFor();
+  await subtitleMode.selectOption('ja');
+  assert.equal(await captions.getByText('Dịch máy', { exact: true }).count(), 0);
+  assert.equal(await captions.locator('[lang=vi]').count(), 0);
+  await subtitleMode.selectOption('off');
+  await captions.getByText('Đã ẩn phụ đề', { exact: true }).waitFor();
+  assert.equal(await captions.locator('[lang=vi]').count(), 0);
+  await subtitleMode.selectOption('both');
   await page.waitForFunction(() => Boolean(document.querySelector('video')?.getAttribute('src')?.includes('user-clip%3A')));
   const uploadedSrc = await page.locator('video').getAttribute('src');
   assert.ok(uploadedSrc && uploadedSrc.startsWith('/shadowing/media?clip=user-clip%3A'));
@@ -380,7 +412,10 @@ try {
   assert.match(await reloadedCard.innerText(), /tự gắn/);
   await reloadedCard.click();
   await page.getByLabel('Phụ đề mẫu', { exact: true }).locator('ruby rt').first().waitFor();
+  await captions.getByText('Dịch máy', { exact: true }).waitFor();
   await page.getByRole('button', { name: /Câu 2.*4.5–8.5s/ }).click();
+  await captions.getByText('Bản dịch đã sửa', { exact: true }).waitFor();
+  assert.equal(await captions.getByText('Dịch máy', { exact: true }).count(), 0);
   assert.match(await page.getByLabel('Phụ đề mẫu', { exact: true }).innerText(), /こんにち/);
   await page.getByRole('button', { name: '+ Tạo clip mới', exact: true }).click();
   await maker.waitFor();

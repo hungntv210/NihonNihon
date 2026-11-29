@@ -209,4 +209,22 @@ shorter gaps and lead/trailing margins stay. Sentence repeats still use the orig
 sentence boundaries. Erin's proposed bounds are 55.6–90.5s; its six original timing
 proposals are unchanged and remain pending the owner's listening approval.
 
+### Dịch máy tiếng Việt
+
+Trình tạo clip bật nút dịch khi máy chủ có `GEMINI_API_KEY`. Có thể đặt
+`NIHON_SHADOWING_GEMINI_MODEL` để chọn model. Mỗi yêu cầu gửi chữ của cả
+hội thoại tới Gemini và điền các câu thiếu tiếng Việt. Chỉnh tay sẽ bỏ nhãn.
+
+Lệnh chỉ đọc để đếm câu có tiếng Anh và thiếu tiếng Việt:
+
+```sh
+node --env-file-if-exists=.env.local --import tsx tools/translate-shadowing-vi.ts --dry-run
+```
+
+Công cụ dịch một yêu cầu mỗi clip, tối đa 20 clip mỗi lượt (có thể giảm
+với `--max-clips`). Kết quả được lưu cạnh database trong
+`private/shadowing-vi/translations.json`, gắn với nội dung hội thoại.
+Thư viện giữ phụ đề Việt sẵn có và bản tiếng Anh. Kết quả của một lượt
+chỉ được ghi sau khi tất cả phản hồi trong lượt đó hợp lệ.
+
 Wasoku GĐ2: thư viện clip, khung player, phụ đề và câu được trình bày theo mockup với font local, linh vật chim chích và token thời điểm. Không đổi media, YouTube, ghi âm hoặc điều kiện buổi hợp lệ. Browser appearance kiểm 4 thời điểm x 390/1440 trên Today, trang gốc, SRS và Shadowing; ảnh lưu data/private/wasoku-phase2.

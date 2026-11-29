@@ -9,6 +9,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Clip } from './clip-model.ts';
+import { MachineViLabel } from './caption-translations.tsx';
+import type { DialogueLine, MachineTranslation } from './machine-vi.ts';
 import type { ClipMetaSummary } from './clip-meta.ts';
 import { computeWaveformPeaks } from './record-compare.ts';
 import { decodeArrayBufferToMono } from './waveform-compare.tsx';
@@ -69,12 +71,18 @@ function parseSecInput(raw: string, fallbackMs: number): number {
   return Math.round(value * 1000);
 }
 
+function dialogueLines(segments: readonly DraftSegment[]): DialogueLine[] {
+  return segments.map(({ ja, en, vi, speaker }) => ({ ja, en, vi, speaker }));
+}
+
 export function ShadowingClipMaker({
   whisperAvailable = false,
+  machineTranslationAvailable = false,
   onCreated,
   onClose,
 }: {
   whisperAvailable?: boolean;
+  machineTranslationAvailable?: boolean;
   onCreated: (clip: Clip, meta?: ClipMetaSummary) => void;
   onClose: () => void;
 }) {
@@ -88,6 +96,8 @@ export function ShadowingClipMaker({
   const [tagInput, setTagInput] = useState('');
   const [roadmapWeek, setRoadmapWeek] = useState<number | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translationNote, setTranslationNote] = useState<string | null>(null);
   const [autoMetaNote, setAutoMetaNote] = useState<string | null>(null);
   const [weekReason, setWeekReason] = useState<string | null>(null);
   const [weekCandidates, setWeekCandidates] = useState<AutoMetaWeekCandidate[]>([]);
@@ -235,7 +245,7 @@ export function ShadowingClipMaker({
 
       const weekLabel = nextWeek ? ` và Tuần ${nextWeek}` : '';
       setAutoMetaNote(
-        `Đã tạo furigana cho ${data.segments.length} câu, gợi ý ${nextTags.length} tag${weekLabel} (xử lý offline trên máy chủ; chưa có dịch máy tiếng Việt — chờ duyệt gửi ra ngoài).`,
+        `Đã tạo furigana cho ${data.segments.length} câu, gợi ý ${nextTags.length} tag${weekLabel} (xử lý offline trên máy chủ).`,
       );
     } catch {
       if (seq === analyzeSeqRef.current) {
@@ -477,6 +487,38 @@ export function ShadowingClipMaker({
     setSegments((prev) => adjustSegmentBoundary(prev, index, field, nextMs, clipStartMs, clipEndMs));
   }
 
+  const canTranslate = segments.length > 0 &&
+    segments.every((segment) => segment.ja.trim()) &&
+    segments.some((segment) => !segment.vi?.trim());
+
+  async function translateMissingVietnamese() {
+    if (!machineTranslationAvailable || !canTranslate || translating || submitting) return;
+    const payload = JSON.stringify(dialogueLines(segments));
+    setTranslating(true);
+    setTranslationNote(null);
+    try {
+      const response = await fetch('/shadowing/machine-vi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
+      const result: { translations?: MachineTranslation[]; error?: string } = await response.json();
+      if (!response.ok || !result.translations) throw new Error(result.error);
+      const byIndex = new Map(result.translations.map((row) => [row.index, row]));
+      setSegments((current) => {
+        if (JSON.stringify(dialogueLines(current)) !== payload) return current;
+        return current.map((segment, index) => {
+          const translation = byIndex.get(index);
+          return translation ? { ...segment, vi: translation.vi, method: translation.method } : segment;
+        });
+      });
+    } catch (error) {
+      setTranslationNote(error instanceof Error && error.message ? error.message : 'Chưa thể dịch máy lúc này.');
+    } finally {
+      setTranslating(false);
+    }
+  }
+
   function updateSegmentField(index: number, field: 'ja' | 'vi' | 'kana' | 'furigana', value: string) {
     setSegments((prev) =>
       prev.map((seg, i) => {
@@ -486,6 +528,7 @@ export function ShadowingClipMaker({
           return {
             ...seg,
             ja: value,
+            ...(seg.method === 'machine' && value.trim() !== seg.ja.trim() ? { vi: null, method: undefined } : {}),
             furigana: keepFurigana ? seg.furigana : null,
             kana: keepFurigana ? seg.kana : null,
           };
@@ -498,6 +541,7 @@ export function ShadowingClipMaker({
             kana: check.ok && check.value ? furiganaToKana(check.value) : seg.kana,
           };
         }
+        if (field === 'vi') return { ...seg, vi: value, method: undefined };
         return { ...seg, [field]: value };
       }),
     );
@@ -514,7 +558,8 @@ export function ShadowingClipMaker({
     next.splice(
       index,
       1,
-      { ...seg, endMs: mid, ja: firstJa, furigana: null, kana: null },
+      { ...seg, endMs: mid, ja: firstJa, furigana: null, kana: null,
+        ...(seg.method === 'machine' ? { vi: null, method: undefined } : {}) },
       {
         id: `seg-${Date.now()}`,
         startMs: mid,
@@ -574,7 +619,7 @@ export function ShadowingClipMaker({
   }
 
   async function handleSave() {
-    if (submitting) return;
+    if (submitting || translating) return;
     if (!draftCheck.ok) {
       setStatus(draftCheck.message);
       return;
@@ -982,7 +1027,24 @@ export function ShadowingClipMaker({
         </div>
         <p className={styles.makerHint} role="status" data-maker-auto-status="">
           {autoMetaNote ??
-            'Tự sinh furigana, gợi ý tag và tuần lộ trình chạy offline bằng từ điển OpenJLPT trên máy chủ. Chưa có dịch máy tiếng Việt (chờ duyệt gửi ra ngoài).'}
+            'Tự sinh furigana, gợi ý tag và tuần lộ trình chạy offline bằng từ điển OpenJLPT trên máy chủ.'}
+        </p>
+
+        <div className={styles.waveHead}>
+          <button
+            type="button"
+            className="button"
+            disabled={!machineTranslationAvailable || !canTranslate || translating || submitting}
+            aria-busy={translating}
+            onClick={() => void translateMissingVietnamese()}
+          >
+            {translating ? 'Đang dịch tiếng Việt…' : 'Dịch máy tiếng Việt'}
+          </button>
+        </div>
+        <p className={styles.makerHint} role="status">
+          {translationNote ?? (machineTranslationAvailable
+            ? 'Gửi chữ trong hội thoại tới Gemini để dịch các câu còn thiếu tiếng Việt.'
+            : 'Máy chủ chưa cấu hình khóa Gemini để dịch máy.')}
         </p>
 
         <div className={styles.makerMetaGrid}>
@@ -1174,7 +1236,7 @@ export function ShadowingClipMaker({
                       />
                     </label>
                     <label className={styles.makerField}>
-                      <span>Tiếng Việt (tùy chọn — chưa dịch máy)</span>
+                      <span>Tiếng Việt (tùy chọn)</span>
                       <input
                         type="text"
                         value={seg.vi ?? ''}
@@ -1183,6 +1245,8 @@ export function ShadowingClipMaker({
                       />
                     </label>
                   </div>
+                  {seg.vi && seg.method === 'machine' && <MachineViLabel />}
+                  {seg.en && <p lang="en">{seg.en}</p>}
                   <label className={styles.makerField}>
                     <span>Furigana câu {idx + 1} (cú pháp {'{chữ|cách đọc}'})</span>
                     <input
@@ -1229,7 +1293,7 @@ export function ShadowingClipMaker({
           <button
             type="button"
             className="button primary"
-            disabled={submitting || !draftCheck.ok || (kind === 'file' && !file)}
+            disabled={submitting || translating || !draftCheck.ok || (kind === 'file' && !file)}
             onClick={() => void handleSave()}
           >
             {submitting ? 'Đang lưu…' : 'Lưu clip vào kho'}
