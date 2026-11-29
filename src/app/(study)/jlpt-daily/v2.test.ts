@@ -71,6 +71,42 @@ test('v2 reading distractors prove long vowels,sokuon,voicing,other On and share
 test('v2 spelling derives same-sound,shape and one-learned-kanji evidence only',()=>{
  const c=context(),target=c.catalog.find(s=>s.title==='日本')!,rows=spellingNoise(target,c);assert.ok(rows.some(r=>r.rule==='same-sound'&&r.value==='人本'));assert.ok(!rows.some(r=>r.value==='曰本'));assert.ok(rows.some(r=>r.rule==='similar-shape'));assert.ok(rows.every(r=>r.rule==='same-sound'||r.rule==='similar-shape'));assert.ok(rows.every(r=>r.sourceIds.length>0&&[...r.value].every(ch=>!/[\p{Script=Han}]/u.test(ch)||c.knownKanji.includes(ch))));
 });
+test('N5 reading adds mora variations and filters dictionary readings before selection',()=>{
+ const c=context(),study=c.catalog.find(s=>s.title==='勉強')!;
+ c.boundaryWords=[...c.dictionary,source('べんきよう','ベンキヨウ')];
+ const rows=readingNoise(study,c);
+ assert.ok(rows.some(r=>r.rule==='vowel-extension'&&r.value==='べえんきょう'));
+ assert.ok(rows.some(r=>r.rule==='yoon'&&r.value==='べんきう'));
+ assert.ok(!rows.some(r=>r.value==='べんきよう'));
+ const school=c.catalog.find(s=>s.title==='学校')!;
+ assert.ok(readingNoise(school,c).some(r=>r.value==='こうちょう'),'keep historical proofs valid');
+ const question=candidates(c).questions.find(q=>q.type==='reading'&&q.targetId===school.id);
+ assert.ok(question);
+ assert.ok(!question.choices.includes('こうちょう'));
+ assert.doesNotThrow(()=>validateV2(question,c));
+});
+test('N5 spelling uses snapshot kanji evidence only for learned characters and excludes real homophones',()=>{
+ const c=context(),school=c.catalog.find(s=>s.title==='学校')!;
+ c.knownKanji.push('枚','来','東');
+ c.boundaryWords=[...c.dictionary,source('学東','ガッコウ')];
+ c.distractorKanji=[
+  {id:'校',title:'校',radical:75,strokes:10,on:['コウ']},
+  {id:'枚',title:'枚',radical:75,strokes:8,on:['マイ']},
+  {id:'来',title:'来',radical:75,strokes:7,on:['ライ']},
+  {id:'東',title:'東',radical:75,strokes:8,on:['トウ']},
+  {id:'行',title:'行',radical:144,strokes:6,on:['コウ']},
+ ];
+ const rows=spellingNoise(school,c);
+ assert.ok(rows.some(r=>r.value==='学枚'&&r.rule==='same-radical'&&r.sourceIds.join('/')==='校/枚'));
+ assert.ok(rows.some(r=>r.value==='学行'&&r.rule==='same-sound'));
+ assert.ok(!rows.some(r=>r.value==='学東'));
+ assert.ok(!spellingNoise(school,{...c,knownKanji:c.knownKanji.filter(v=>v!=='枚')}).some(r=>r.value==='学枚'));
+ const question=candidates(c).questions.find(q=>q.type==='spelling'&&q.targetId===school.id);
+ assert.ok(question);
+ assert.doesNotThrow(()=>validateV2(question,c));
+ assert.throws(()=>validateV2({...question,distractors:question.distractors.map(n=>({...n,sourceIds:['unproven']}))},c),/UNPROVEN_DISTRACTOR/);
+});
+
 test('v2 is deterministic, preserves sourced grammar/order and requires all core hard gates',()=>{
  const c=context(),a=candidates(c),b=candidates(structuredClone(c));assert.deepEqual(a,b);for(const type of ['reading','spelling','grammar','order'])assert.ok(a.questions.some(q=>q.type===type),JSON.stringify(a.rejected));assert.ok(a.rejected.HARDENING_ORDER_SCRAMBLING>0,'The original multi-argument fixture must now be excluded as an order task');
  const q=a.questions.find(q=>q.type==='reading')!;

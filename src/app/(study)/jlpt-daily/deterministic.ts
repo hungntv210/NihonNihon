@@ -1,4 +1,4 @@
-import {toHiragana,toKatakana} from 'wanakana';
+import {toHiragana,toKatakana,toRomaji} from 'wanakana';
 import {hash,fingerprint,requireValue,type Question,type Draft,type QuestionType} from './model.ts';
 import {plainJapanese,hardQuestionIssues,strictDraftIssues,draftCollisionIssues,samePartOfSpeech} from './hard-qa.ts';
 import {draftContextLexicon} from './word-evidence.ts';
@@ -24,6 +24,17 @@ function grammarOccurrence(source:V2Source,surface:string,sentence:string,edges:
 }
 const stable=<T>(rows:T[],seed:string,key:(v:T)=>string)=>[...rows].sort((a,b)=>hash(seed+key(a)).localeCompare(hash(seed+key(b))));
 const distinct=(rows:Distractor[],answer:string)=>{const seen=new Map<string,Distractor>();for(const r of rows)if(r.value!==answer&&!seen.has(r.value.normalize('NFKC')))seen.set(r.value.normalize('NFKC'),r);return [...seen.values()];};
+const kanaKey=(s:string)=>toHiragana(s.normalize('NFKC'));
+const dictionaryReadings=new WeakMap<V2Context,Set<string>>();
+function realReadings(c:V2Context){
+ let readings=dictionaryReadings.get(c);
+ if(!readings){
+  readings=new Set((c.boundaryWords??c.dictionary).filter(w=>w.kind==='vocab')
+   .flatMap(w=>[w.reading??'',plainJapanese(w.title)].filter(kana).map(kanaKey)));
+  dictionaryReadings.set(c,readings);
+ }
+ return readings;
+}
 export function readingNoise(source:V2Source,c:V2Context):Distractor[]{
  if(!source.reading)return [];const original=source.reading,base=toHiragana(original),style=(s:string)=>/^[\p{Script=Katakana}ー]+$/u.test(original)?toKatakana(s):s,rows:Distractor[]=[];
  const add=(value:string,rule:string,sourceIds=[source.id])=>{value=style(value);if(kana(value)&&!/[っッ]{2}/u.test(value))rows.push({value,rule,sourceIds});};
@@ -33,13 +44,50 @@ export function readingNoise(source:V2Source,c:V2Context):Distractor[]{
  for(const group of ['かが','きぎ','くぐ','けげ','こご','さざ','しじ','すず','せぜ','そぞ','ただ','ちぢ','つづ','てで','とど','はばぱ','ひびぴ','ふぶぷ','へべぺ','ほぼぽ'])for(let i=0;i<base.length;i++)if(group.includes(base[i]))for(const char of group)if(char!==base[i])add(base.slice(0,i)+char+base.slice(i+1),'dakuten-handakuten');
  for(const other of c.catalog)if(other.kind==='vocab'&&other.id!==source.id&&other.reading&&[...source.title].some(ch=>containsHan(ch)&&other.title.includes(ch)))add(toHiragana(other.reading),'shared-kanji',[other.id]);
  for(const k of c.catalog.filter(k=>k.kind==='kanji'&&source.title.includes(k.title)))for(const from of k.on.map(v=>toHiragana(v)).filter(kana))if(base.includes(from))for(const to of k.on.map(v=>toHiragana(v)).filter(kana))if(from!==to)add(base.replace(from,to),'other-on',[k.id]);
+ if(source.level==='N5'){
+  const real=realReadings(c);
+  const addNew=(value:string,rule:string)=>{
+   if(kanaKey(value)!==kanaKey(original)&&!real.has(kanaKey(value)))add(value,rule);
+  };
+  const katakana=/^[\p{Script=Katakana}ー]+$/u.test(original);
+  const extensions:Record<string,string[]>={a:['あ'],i:['い'],u:['う'],e:['い','え'],o:['う','お']};
+  for(const mora of base.matchAll(/[\p{Script=Hiragana}][ゃゅょ]?/gu)){
+   const end=mora.index+mora[0].length;
+   const vowel=toRomaji(mora[0]).slice(-1);
+   const suffixes=extensions[vowel];
+   if(suffixes&&!/[あいうえおー]/u.test(base[end]??'')){
+    for(const suffix of katakana?['ー']:suffixes)addNew(base.slice(0,end)+suffix+base.slice(end),'vowel-extension');
+   }
+   const glide=mora[0].at(1);
+   if(glide){
+    addNew(base.slice(0,end-1)+base.slice(end),'yoon');
+    const fullSize:Record<string,string>={ゃ:'や',ゅ:'ゆ',ょ:'よ'};
+    addNew(base.slice(0,end-1)+fullSize[glide]+base.slice(end),'yoon');
+   }
+  }
+ }
  return distinct(rows,original);
 }
 export const shapeGroups=['日曰目白田','土士','木本未末','人入八','大太犬','牛午','千干','力刀','待持','問間'];
+const dictionarySpellings=new WeakMap<V2Context,Map<string,Set<string>>>();
+function realSpellings(c:V2Context,reading:string){
+ let index=dictionarySpellings.get(c);
+ if(!index){
+  index=new Map();
+  for(const word of c.boundaryWords??c.dictionary){
+   if(word.kind!=='vocab'||!word.reading)continue;
+   const key=kanaKey(word.reading),forms=index.get(key)??new Set<string>();
+   for(const title of word.title.split(/\s*[\/／]\s*/u))forms.add(plainJapanese(title).normalize('NFKC'));
+   index.set(key,forms);
+  }
+  dictionarySpellings.set(c,index);
+ }
+ return index.get(kanaKey(reading));
+}
 export function spellingNoise(source:V2Source,c:V2Context):Distractor[]{
  const rows:Distractor[]=[];
  const kanji=c.catalog.filter(k=>k.kind==='kanji');
- const readings=(k:V2Source)=>new Set([...k.on,...k.kun??[]].map(v=>toHiragana(v.replaceAll('-','').split('.')[0])).filter(Boolean));
+ const readings=(k:Pick<V2Source,'on'|'kun'>)=>new Set([...k.on,...k.kun??[]].map(v=>toHiragana(v.replaceAll('-','').split('.')[0])).filter(Boolean));
  const homophones=new Set(c.dictionary.filter(w=>w.kind==='vocab'&&w.reading&&toHiragana(w.reading)===toHiragana(source.reading??'')).map(w=>plainJapanese(w.title)));
  for(const [i,ch] of [...source.title].entries()){
   const original=kanji.find(k=>k.title===ch);
@@ -51,6 +99,28 @@ export function spellingNoise(source:V2Source,c:V2Context):Distractor[]{
    if(!similar&&![...readings(other)].some(r=>sounds.has(r)))continue;
    const value=[...source.title].map((v,n)=>n===i?other.title:v).join('');
    if(!homophones.has(value))rows.push({value,rule:similar?'similar-shape':'same-sound',sourceIds:[original.id,other.id]});
+  }
+ }
+ if(c.distractorKanji?.length){
+  const kanji=c.distractorKanji.filter(k=>c.knownKanji.includes(k.title));
+  const homophones=realSpellings(c,source.reading??'');
+  const title=[...source.title];
+  for(const [index,ch] of title.entries()){
+   const original=kanji.find(k=>k.title===ch);
+   if(!original)continue;
+   const sounds=readings(original);
+   for(const other of kanji){
+    if(ch===other.title)continue;
+    const similar=shapeGroups.some(g=>g.includes(ch)&&g.includes(other.title));
+    const sameSound=[...readings(other)].some(r=>sounds.has(r));
+    const sameRadical=original.radical!==null&&original.radical===other.radical
+     &&original.strokes!==null&&other.strokes!==null&&Math.abs(original.strokes-other.strokes)<=3;
+    if(!similar&&!sameSound&&!sameRadical)continue;
+    const value=title.map((character,i)=>i===index?other.title:character).join('');
+    if(!homophones?.has(value.normalize('NFKC')))rows.push({
+     value,rule:similar?'similar-shape':sameSound?'same-sound':'same-radical',sourceIds:[original.id,other.id],
+    });
+   }
   }
  }
  return distinct(rows,source.title);
@@ -69,7 +139,7 @@ function explanation(q:Pick<V2Question,'type'|'correct'|'choices'|'order'|'sente
  return `Đáp án ${q.correct+1}: 「${q.choices[q.correct]}」. ${label}`;
 }
 function make(c:V2Context,s:V2Source,type:QuestionType,stem:string,answer:string,noise:Distractor[],extra:Partial<V2Question>={}):V2Question{
- const ranks:Record<string,number>={'long-vowel':0,'same-sound':0,'similar-shape':1,'sokuon':1,'other-on':1,'dakuten-handakuten':2,'shared-kanji':2,'one-known-kanji':3};const picked=stable(distinct(noise,answer),c.date+s.id+type,r=>r.rule+':'+r.value).sort((a,b)=>(ranks[a.rule]??0)-(ranks[b.rule]??0)).slice(0,3);requireValue(picked.length===3,'INSUFFICIENT_DISTRACTORS');
+ const ranks:Record<string,number>={'long-vowel':0,'same-sound':0,'similar-shape':1,'sokuon':1,'other-on':1,'dakuten-handakuten':2,'shared-kanji':2,'one-known-kanji':3,'yoon':3,'vowel-extension':3,'same-radical':4};const picked=stable(distinct(noise,answer),c.date+s.id+type,r=>r.rule+':'+r.value).sort((a,b)=>(ranks[a.rule]??0)-(ranks[b.rule]??0)).slice(0,3);requireValue(picked.length===3,'INSUFFICIENT_DISTRACTORS');
  const choices=stable([answer,...picked.map(r=>r.value)],c.date+s.id+stem,v=>v),correct=choices.indexOf(answer),fp=fingerprint(stem);
  const q:V2Question={version:2,mode:c.mode,id:hash({date:c.date,type,target:s.id,fp}).slice(0,32),date:c.date,fingerprint:fp,day:0,position:0,type,targetId:s.id,stem,choices,correct,explanation:'',order:[],starSlot:0,distractors:picked,sourceHash:s.hash,...extra};q.explanation=explanation(q,s);return q;
 }
@@ -144,7 +214,8 @@ export function candidates(c:V2Context,report?: (row:CandidateDiagnostic)=>void)
  const parents=new Set(c.catalog.filter(x=>x.kind==='vocab').map(x=>x.id));
  for(const s of c.catalog){
   if(s.kind==='vocab'&&s.reading&&s.title===plainJapanese(s.title)&&charsKnown(s.title,c)&&containsHan(s.title)){
-   attempt(()=>make(c,s,'reading',`【${s.title}】のよみかたはどれですか。`,s.reading!,readingNoise(s,c)));
+   // Filter new selections without invalidating previously saved distractor proofs.
+   attempt(()=>make(c,s,'reading',`【${s.title}】のよみかたはどれですか。`,s.reading!,readingNoise(s,c).filter(n=>s.level!=='N5'||!realReadings(c).has(kanaKey(n.value)))));
    attempt(()=>make(c,s,'spelling',`【${s.reading}】のかんじはどれですか。`,s.title,spellingNoise(s,c)));
   }
   const surfaces=s.kind==='grammar'?forms.filter(o=>o.id===s.id).map(o=>o.surface).filter(v=>v && !/[〜～~]/u.test(v)) : [];
