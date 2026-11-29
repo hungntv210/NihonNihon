@@ -7,7 +7,8 @@ import {translationSenseEvidence} from './v2-hardening.ts';
 export type LearningMode='srs'|'draft_roadmap';
 export type V2Source=Source&{vietnamese:Translation|null;translationReported?:boolean;translationSenseProven?:boolean;translationSenseGloss?:string;on:string[];kun?:string[]};
 export type Example={id:string;targetId:string;text:string;english:string;notation:string|null;sourceId:string;releaseId:string;attribution:string};
-export type V2Context={mode:LearningMode;date:string;level:Level;catalog:V2Source[];dictionary:Source[];boundaryWords?:Source[];grammarCatalog?:Source[];examples:Example[];knownKanji:string[]};
+type DistractorKanji=Pick<V2Source,'id'|'title'|'on'|'kun'>&{radical:number|null;strokes:number|null};
+export type V2Context={mode:LearningMode;date:string;level:Level;catalog:V2Source[];dictionary:Source[];boundaryWords?:Source[];grammarCatalog?:Source[];distractorKanji?:DistractorKanji[];examples:Example[];knownKanji:string[]};
 export function contextAt(content:DatabaseSync,learning:DatabaseSync,date:string,mode:LearningMode,start=defaults.startDate,level:Level='N5'):V2Context{
  const all=sourceCatalog(content),allowed=new Set<string>();
  if(mode==='srs')for(const row of learning.prepare('SELECT DISTINCT c.item_id FROM srs_cards c JOIN srs_reviews r USING(card_id) WHERE r.reviewed_at<=?').all(new Date(date+'T23:59:59.999+07:00').toISOString()))allowed.add(String(row.item_id));
@@ -30,7 +31,15 @@ export function contextAt(content:DatabaseSync,learning:DatabaseSync,date:string
   return {...s,vietnamese,translationReported,translationSenseProven,translationSenseGloss:translationSenseProven?evidence.gloss_en:undefined,kun:s.kind==='kanji'?JSON.parse(String(content.prepare('SELECT kunyomi FROM kanji WHERE item_id=?').get(s.id)!.kunyomi)):[],on:s.kind==='kanji'?JSON.parse(String(content.prepare('SELECT onyomi FROM kanji WHERE item_id=?').get(s.id)!.onyomi)):[]};
  });
  const examples=content.prepare(`SELECT s.item_id id,l.item_id targetId,s.text_ja text,COALESCE(s.text_en,'') english,s.furigana_notation notation,l.source_id sourceId,l.release_id releaseId,s.author_attribution attribution FROM sentences s JOIN content_items i USING(item_id) JOIN item_sentences l ON l.sentence_id=s.item_id WHERE i.is_active=1 AND l.source_id IN ('openjlpt','tatoeba') ORDER BY l.item_id,l.position`).all().filter(r=>allowed.has(String(r.targetId))).map(r=>({id:String(r.id),targetId:String(r.targetId),text:String(r.text),english:String(r.english),notation:r.notation==null?null:String(r.notation),sourceId:String(r.sourceId),releaseId:String(r.releaseId),attribution:String(r.attribution)}));
- return {mode,date,level,catalog,dictionary:all.filter(s=>s.level===level),boundaryWords:all.filter(s=>s.kind==='vocab'),grammarCatalog:all.filter(s=>s.kind==='grammar'),examples,knownKanji:[...new Set(catalog.flatMap(s=>[...s.title,...s.reading??'']).filter(ch=>/\p{Script=Han}/u.test(ch)))]};
+ const knownKanji=[...new Set(catalog.flatMap(s=>[...s.title,...s.reading??'']).filter(ch=>/\p{Script=Han}/u.test(ch)))];
+ // A character already learned through a word may have its kanji lesson later.
+ const distractorKanji=level==='N5'?content.prepare(`SELECT k.item_id,k.character,k.radical_number,k.strokes,k.onyomi,k.kunyomi
+  FROM kanji k JOIN content_items i USING(item_id)
+  WHERE k.level IN ('N5','N4') AND i.is_active=1 AND i.source_id='openjlpt' ORDER BY k.item_id`).all()
+  .filter(row=>knownKanji.includes(String(row.character)))
+  .map(row=>({id:String(row.item_id),title:String(row.character),radical:row.radical_number==null?null:Number(row.radical_number),
+   strokes:row.strokes==null?null:Number(row.strokes),on:JSON.parse(String(row.onyomi)) as string[],kun:JSON.parse(String(row.kunyomi)) as string[]})):undefined;
+ return {mode,date,level,catalog,dictionary:all.filter(s=>s.level===level),boundaryWords:all.filter(s=>s.kind==='vocab'),grammarCatalog:all.filter(s=>s.kind==='grammar'),examples,knownKanji,...(distractorKanji?{distractorKanji}:{})};
 }
 const han=(s:string)=>[...s].filter(c=>/\p{Script=Han}/u.test(c));
 export function safeExample(example:Example,context:V2Context):string|null{

@@ -25,6 +25,7 @@ ownership.set('pokabu/jlpt-qa-hardening', ['src/app/(study)/jlpt-daily/', 'tools
 ownership.set('pokabu/jlpt-qa-hardening-2', ['src/app/(study)/jlpt-daily/', 'tools/check-route-scope.mjs']);
 ownership.set('pokabu/jlpt-provider-cooldown', ['src/app/(study)/jlpt-daily/draft-provider.ts', 'src/app/(study)/jlpt-daily/generate-week.ts', 'src/app/(study)/jlpt-daily/draft-provider.test.ts', 'tools/check-route-scope.mjs']);
 ownership.set('pokabu/jlpt-quality-gates', ['src/app/(study)/jlpt-daily/confusion-groups.ts', 'src/app/(study)/jlpt-daily/deterministic.ts', 'src/app/(study)/jlpt-daily/grammar-function.ts', 'src/app/(study)/jlpt-daily/v2-verifier.ts', 'src/app/(study)/jlpt-daily/v2.test.ts', 'tools/check-route-scope.mjs']);
+ownership.set('pokabu/jlpt-distractor-pool', ['src/app/(study)/jlpt-daily/deterministic.ts', 'src/app/(study)/jlpt-daily/v2-data.ts', 'src/app/(study)/jlpt-daily/v2.test.ts', 'tools/check-route-scope.mjs']);
 ownership.set('pokabu/jlpt-explanation-sense', ['src/app/(study)/jlpt-daily/deterministic.ts', 'src/app/(study)/jlpt-daily/context-sense.ts', 'src/app/(study)/jlpt-daily/v2-data.ts', 'src/app/(study)/jlpt-daily/v2-verifier.ts', 'src/app/(study)/jlpt-daily/v2.test.ts', 'tools/check-route-scope.mjs']);
 ownership.set('pokabu/g1-tick-a', ['docs/features/g1-foundation.md', 'docs/features/g1-grammar.md', 'docs/features/g1-kanji.md', 'docs/features/g1-vocab.md', 'tools/check-route-scope.mjs']);
 ownership.set('pokabu/backup-large-db', ['src/core/backup.ts', 'tests/backup.test.ts', 'tools/check-route-scope.mjs']);
