@@ -1442,3 +1442,10 @@ Checked merge commit `4a5f5fa3373cc09512c181fd16515ba873a9c2a9` on branch `naeto
 - Checked commit `427d477a82f70594e1d3fdf59928875e1c1b7f35` on Windows with Node v24.10.0. The cold run started 14:24:34 and ended 14:26:03 ICT (UTC+07:00).
 - `npm run check` exited 0. Typecheck passed, tests passed 442/442 (22 prototype and 420 core and route), webpack build passed, and the app gate passed 16/16.
 - Regression coverage checks the hash-bound meaning, its provenance, both search surfaces, the original report state, and frozen catalog selection. The single reviewed item passed a read-only snapshot check with the existing examples preserved.
+
+## Vocabulary example coverage (vocab:21) — 2026-11-28
+
+- Checked commit `dc202807cb739ba0b60ab96ed4ec924d88c5d655` from master `f1c210d83ace6151a1f2f5c0c93c51c43820fed5` on Windows x64, Node v24.10.0 and npm 11.6.1, with a clean `.next`.
+- `npm run check` passed from 2026-11-28T14:16:36+07:00 to 2026-11-28T14:18:05+07:00. Typecheck, prototype tests 22/22, core and route tests 419/419, production build, and app gate 16/16 passed.
+- Read-only production gap report at 2026-11-28T14:16:10+07:00 found 4,741 N5–N2 vocabulary entries and 8,923 examples. All five vocabulary gap counts were zero. Production DB SHA-256: `37f69eb026ba88547b0c522a13dfb39d02279cb7d401125e745203d86e5a7a24`. Supplement SHA-256: `d160b51ffeeabfaa27715a5a4a698e2faf52633cdc9cedba9bb510a566720c6d`.
+- G1 checklist progress: 98/112 to 99/112. Route scope passed for the checklist, branch registration, and this append-only verification entry.
