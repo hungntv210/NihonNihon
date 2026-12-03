@@ -109,6 +109,7 @@ ownership.set('pokabu/g1-vocab-21-tick', ['docs/features/g1-vocab.md', 'tools/ch
 ownership.set('pokabu/jlpt-daily-43-tick', ['docs/features/g1-jlpt-daily.md', 'tools/check-route-scope.mjs']);
 ownership.set('naetoru/grammar-19-tick', ['docs/features/g1-grammar.md', 'tools/check-route-scope.mjs']);
 ownership.set('naetoru/jlpt-openrouter-on-network-error', ['src/app/(study)/jlpt-daily/draft-provider.ts', 'src/app/(study)/jlpt-daily/draft-provider.test.ts', 'tools/check-route-scope.mjs']);
+ownership.set('naetoru/offline-page-clarity', ['public/offline.html', 'public/sw.js', 'tests/offline.test.ts', 'tools/test-app.ts', 'tools/check-route-scope.mjs']);
 ownership.set('foundation', ['src/app/(study)/settings/', 'public/fonts/']);
 ownership.set('ui-phase1', ['src/app/(study)/settings/', 'public/fonts/', 'src/components/town/', 'src/app/(study)/appearance/', 'src/app/(study)/today-roadmap/page.tsx', 'src/app/(study)/today-roadmap/today.module.css', 'src/core/day-period.ts', 'src/components/time-provider.tsx', 'tools/ui-test-clock.mjs', 'tests/day-period.test.ts']);
 ownership.set('ui-phase2', ['src/app/(study)/today-roadmap/', 'src/app/(study)/srs/', 'src/app/(study)/shadowing/', 'src/app/(study)/appearance/', 'src/components/mascot.tsx', 'src/components/route-heading.tsx', 'public/mascots/']);
