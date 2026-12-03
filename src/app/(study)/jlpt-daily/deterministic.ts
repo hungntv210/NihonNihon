@@ -18,7 +18,8 @@ const wordEdges=(sentence:string)=>new Set([...new Intl.Segmenter('ja',{granular
 function grammarOccurrence(source:V2Source,surface:string,sentence:string,edges:Set<number>,tokens:GrammarToken[],from=0,to=sentence.length){
  if(!surface)return -1;
  for(let start=sentence.indexOf(surface,from);start>=0&&start+surface.length<=to;start=sentence.indexOf(surface,start+1)){
-  if(edges.has(start)&&edges.has(start+surface.length)&&matchesGrammarFunction(source,surface,sentence,start,tokens))return start;
+  const adjectiveSuffix=source.id==='openjlpt:grammar:kute-de'&&surface==='くて';
+  if((adjectiveSuffix||edges.has(start)&&edges.has(start+surface.length))&&matchesGrammarFunction(source,surface,sentence,start,tokens))return start;
  }
  return -1;
 }
@@ -172,6 +173,12 @@ export function validateV2(q:V2Question,c:V2Context,history:Question[]=[]){
  // restrictions; every other hard gate stays shared and unchanged.
  const grammarTask=q.type==='grammar'||q.type==='order';
  const tokens=grammarTask&&q.sentence?grammarTokens(q.sentence):[];
+ if(grammarTask&&s.id==='openjlpt:grammar:kute-de'){
+  const sentence=q.sentence??'',start=q.stem.search(q.type==='grammar'?/＿/u:/＿|★/u);
+  const length=q.type==='grammar'?q.choices[q.correct].length:q.order.map(i=>q.choices[i]).join('').length;
+  const forms=q.type==='grammar'?[q.choices[q.correct]]:learnedGrammarForms([s]).map(f=>f.surface);
+  requireValue(start>=0&&forms.some(form=>grammarOccurrence(s,form,sentence,tokenEdges(tokens),tokens,start,start+length)>=0),'KUTE_DE_PARTICLE_MISMATCH');
+ }
  if(grammarTask&&q.sentence){
   const marker=q.stem.match(q.type==='grammar'?/＿+/u:/(?:＿|★)(?:\s+(?:＿|★)){3}/u);
   if(marker?.index!==undefined){
