@@ -1,5 +1,6 @@
 import type { ReviewEvent } from './model.ts';
-export async function syncReviews(events: ReviewEvent[], send: (event: ReviewEvent) => Promise<Response>, acknowledge: (id: string) => Promise<void>) {
+import { acknowledge, pendingReviews } from './outbox.ts';
+export async function syncReviews(events: ReviewEvent[], send: (event: ReviewEvent) => Promise<Response>, ack: (id: string) => Promise<void>) {
   const blocked = new Set<string>(), conflicts: ReviewEvent[] = [];
   let stopped: 'auth' | 'temporary' | null = null;
   for (const event of events) {
@@ -10,7 +11,18 @@ export async function syncReviews(events: ReviewEvent[], send: (event: ReviewEve
     if (!response.ok) { stopped = 'temporary';break; }
     const receipt = await response.json();
     if (receipt.reviewId !== event.reviewId) throw Error('Receipt mismatch');
-    await acknowledge(event.reviewId);
+    await ack(event.reviewId);
   }
   return { conflicts, stopped };
+}
+let inFlight: Promise<{ conflicts: ReviewEvent[]; stopped: 'auth' | 'temporary' | null; pendingCount: number }> | null = null;
+export function flushOutbox(send: (event: ReviewEvent) => Promise<Response> = event => fetch('/srs/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event) })) {
+  if (inFlight) return inFlight;
+  inFlight = (async () => {
+    try {
+      const result = await syncReviews(await pendingReviews(), send, acknowledge);
+      return { ...result, pendingCount: (await pendingReviews()).length };
+    } finally { inFlight = null; }
+  })();
+  return inFlight;
 }

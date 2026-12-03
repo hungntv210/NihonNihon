@@ -1,15 +1,28 @@
 import type { ReviewEvent } from './model.ts';
-const database = () => new Promise<IDBDatabase>((resolve, reject) => {
-  const request = indexedDB.open('nihon-srs-outbox', 1);
-  request.onupgradeneeded = () => request.result.createObjectStore('reviews', { keyPath: 'reviewId' });
-  request.onsuccess = () => resolve(request.result);request.onerror = () => reject(request.error);
-});
-export async function pendingReviews(): Promise<ReviewEvent[]> {
-  const db = await database();try { return await new Promise((resolve, reject) => { const request = db.transaction('reviews').objectStore('reviews').getAll();request.onsuccess = () => resolve(request.result.sort((a: ReviewEvent,b: ReviewEvent) => a.reviewedAt.localeCompare(b.reviewedAt)));request.onerror = () => reject(request.error); }); } finally { db.close(); }
+const DB_NAME = 'nihon-srs-outbox';
+async function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore, tx: IDBTransaction) => Promise<T>): Promise<T> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('reviews', { keyPath: 'reviewId' });
+    req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+  });
+  try { const tx = db.transaction('reviews', mode); return await fn(tx.objectStore('reviews'), tx); } finally { db.close(); }
 }
-export async function queueReview(event: ReviewEvent) {
-  const db = await database();try { await new Promise<void>((resolve, reject) => { const tx = db.transaction('reviews', 'readwrite'), store = tx.objectStore('reviews'), request = store.get(event.reviewId);request.onsuccess = () => { if (!request.result) store.add(event);else if (JSON.stringify(request.result) !== JSON.stringify(event)) tx.abort(); };tx.oncomplete = () => resolve();tx.onabort = () => reject(tx.error ?? new Error('REVIEW_ID_REUSED'));tx.onerror = () => reject(tx.error); }); } finally { db.close(); }
-}
-export async function acknowledge(reviewId: string) {
-  const db = await database();try { await new Promise<void>((resolve,reject) => { const tx = db.transaction('reviews','readwrite');tx.objectStore('reviews').delete(reviewId);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error); }); } finally { db.close(); }
+export const pendingReviews = (): Promise<ReviewEvent[]> => withStore('readonly', store => new Promise((resolve, reject) => {
+  const req = store.getAll();
+  req.onsuccess = () => resolve(req.result.sort((a: ReviewEvent, b: ReviewEvent) => a.reviewedAt.localeCompare(b.reviewedAt)));
+  req.onerror = () => reject(req.error);
+}));
+export const queueReview = (event: ReviewEvent) => withStore('readwrite', (store, tx) => new Promise<void>((resolve, reject) => {
+  const req = store.get(event.reviewId);
+  req.onsuccess = () => { if (!req.result) store.add(event); else if (JSON.stringify(req.result) !== JSON.stringify(event)) tx.abort(); };
+  tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error ?? Error('REVIEW_ID_REUSED')); tx.onerror = () => reject(tx.error);
+}));
+export const acknowledge = (reviewId: string) => withStore('readwrite', (store, tx) => new Promise<void>((resolve, reject) => {
+  store.delete(reviewId);
+  tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error);
+}));
+export function clearOutbox(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve();
+  return new Promise(resolve => { try { const req = indexedDB.deleteDatabase(DB_NAME); req.onsuccess = req.onerror = req.onblocked = () => resolve(); } catch { resolve(); } });
 }

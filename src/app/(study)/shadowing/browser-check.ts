@@ -41,7 +41,7 @@ try {
   for (const route of ['/shadowing', '/shadowing/media']) assert.equal((await fetch(origin + route, { redirect: 'manual' })).status, 307);
   checks++;
   browser = await chromium.launch({ headless: true, ...(chrome && fs.existsSync(chrome) ? { executablePath: chrome } : { channel: 'chromium' }), args: ['--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
-  const context = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1440, height: 1080 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1440, height: 1080 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
   await context.addInitScript('globalThis.__name = (value) => value');
   const login = await context.request.post(origin + '/api/session', { headers: { origin }, form: { password }, maxRedirects: 0 });
   assert.equal(login.status(), 303);
@@ -53,15 +53,17 @@ try {
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => { if (!request.url().startsWith(origin) && !request.url().startsWith('blob:')) outside.push(request.url()); });
-  await page.goto(origin + '/shadowing');
-  await page.getByRole('heading', { name: 'Shadowing', exact: true }).waitFor();
   let embedReferer='';await page.route('https://www.youtube-nocookie.com/embed/**',route=>{embedReferer=route.request().headers()['referer'];return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Synthetic player</title>'});});
   await page.route('https://www.youtube.com/iframe_api',route=>route.fulfill({contentType:'application/javascript',body:`window.YT={Player:function(element,options){let time=0,playing=false;const frame=element;const player={destroy(){frame.remove()},getCurrentTime(){if(playing)time+=.25;return time},pauseVideo(){playing=false;options.events.onStateChange({data:2})},playVideo(){playing=true;options.events.onStateChange({data:1})},seekTo(value){time=value},setPlaybackRate(){}};setTimeout(()=>options.events.onReady(),0);return player}};window.onYouTubeIframeAPIReady();`}));
+  await page.goto(origin + '/shadowing');
+  await page.getByRole('heading', { name: 'Shadowing', exact: true }).waitFor();
   await page.getByRole('button',{name:/YouTube tổng hợp/}).click();
   await page.getByText('Original synthetic fixture · Original synthetic fixture',{exact:true}).waitFor();
   assert.equal(await page.locator('iframe[src*="youtube"]').count(),0);assert.equal(outside.length,0);
   assert.match(await page.getByLabel('Phụ đề mẫu',{exact:true}).innerText(),/あいう。/);checks++;
-  const embedded=page.waitForResponse(r=>r.url().startsWith('https://www.youtube-nocookie.com/embed/'));await page.getByRole('button',{name:'Mở trình phát YouTube',exact:true}).click();await embedded;await page.getByText('Trình phát YouTube đã sẵn sàng. Chọn câu hoặc phát cả clip.',{exact:true}).waitFor();
+  const embedded=page.waitForResponse(r=>r.url().startsWith('https://www.youtube-nocookie.com/embed/'));await page.getByRole('button',{name:'Mở trình phát YouTube',exact:true}).click();await embedded;
+  try { await page.getByText('Trình phát YouTube đã sẵn sàng. Chọn câu hoặc phát cả clip.',{exact:true}).waitFor(); }
+  catch(error) { console.error('YouTube player diagnostics:',await page.evaluate(()=>({hasController:Boolean(navigator.serviceWorker?.controller),ytDefined:Boolean((window as typeof window&{YT?:unknown}).YT),statuses:[...document.querySelectorAll('[role=status]')].map(x=>x.textContent),iframes:document.querySelectorAll('iframe').length,iframeSrc:document.querySelector('iframe')?.getAttribute('src')??null})),{outside,errors});throw error; }
   assert.equal(await page.locator('iframe').count(),1);assert.equal(await page.locator('iframe').getAttribute('referrerpolicy'),'strict-origin-when-cross-origin');assert.equal(embedReferer,origin+'/');
   assert.equal(outside.length,2);assert.ok(outside.includes('https://www.youtube.com/iframe_api'));assert.ok(outside.some(url=>url.startsWith('https://www.youtube-nocookie.com/embed/testVideo01?')));outside.length=0;
   await page.getByRole('button',{name:'Nghe lại đoạn',exact:true}).click();await page.getByText(/Đã phát 1 lượt/).waitFor();assert.equal(await page.locator('[aria-current="true"][data-active="true"]').count(),0);checks++;
