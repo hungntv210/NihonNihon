@@ -40,7 +40,7 @@ Mỗi tối (trừ ngày shadowing) làm 10 câu theo dạng đề JLPT của c�
 
 ## Tiêu chí hoàn thành
 
-- [ ] Mỗi tối có đủ 10 câu đúng cấp, không lặp câu trong 30 ngày
+- [x] Mỗi tối có đủ 10 câu đúng cấp, không lặp câu trong 30 ngày (xác minh 03/12/2026: lịch 30/11–13/12 đủ 10 câu/ngày, 0 câu lặp stem NFKC trong 30 ngày, 0 lịch mồ côi; gate đúng cấp/chống lặp `validateV2`/`REPEATED_WITHIN_THIRTY_DAYS` và đếm 10 câu `dailyMix`: `src/app/(study)/jlpt-daily/deterministic.ts:164,214-215,261`; test lịch sử import, biên 30–31 ngày và cơ cấu ngày: `src/app/(study)/jlpt-daily/v2.test.ts:243-256,384-408`; test NFKC/câu nguồn order: `src/app/(study)/jlpt-daily/order-source-pool.test.ts:33-45`; sinh trước theo tuần, có duyệt nội dung trước import)
 - [x] Câu sai xuất hiện trong hàng ôn ngày hôm sau (unit + browser với đồng hồ cố định)
 
 ## Câu hỏi còn mở
