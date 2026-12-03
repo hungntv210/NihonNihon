@@ -207,23 +207,34 @@ const roleFixture:V2Question={version:2,mode:'draft_roadmap',id:'roles-fixture',
  stem:'[fixture]',choices:['one','two','three','four'],correct:0,order:[],starSlot:0,explanation:'Authored fixture',distractors:[]};
 const flags=(correct:boolean)=>({grammatical:correct,formCorrect:correct,natural:correct,meaningFits:correct});
 function roleProvider(t:TestContext,config:{geminiCap?:boolean;groqLimit?:'model'|'shared';router?:boolean;
- reject?:'meaningCorrect'|'grammarLabelCorrect';reviewMissing?:boolean;groqError?:number;shortIsolatedLimit?:boolean;longTokenReset?:boolean;
- geminiIncomplete?:boolean;groqIncomplete?:boolean}={}){
- const ledger=setup(t),seen:string[]=[],waits:number[]=[];
- if(config.shortIsolatedLimit)fakeClock(t);
- let throttled=false;
+ reject?:'meaningCorrect'|'grammarLabelCorrect';reviewMissing?:boolean;groqError?:number;groqThrow?:()=>Error;
+ groqInvalidJson?:boolean;shortIsolatedLimit?:boolean;longTokenReset?:boolean;
+ geminiIncomplete?:boolean;groqIncomplete?:boolean;geminiRecoverOnSecond?:boolean;routerBudgetExhausted?:boolean}={}) {
+ const ledger=setup(t),seen:string[]=[],waits:number[]=[],events:DraftAttempt[]=[];
+ const clock=config.shortIsolatedLimit||config.geminiRecoverOnSecond||config.routerBudgetExhausted?fakeClock(t):undefined;
+ let throttled=false,geminiCalls=0;
+ const ledgerSeed:{models:Record<string,unknown>;providers?:Record<string,unknown>}={models:{}};
  if(config.geminiCap){
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date());
-  fs.writeFileSync(ledger,JSON.stringify({models:{[primary.model]:{day,count:200,last:0}}}));
+  ledgerSeed.models[primary.model]={day,count:200,last:0};
  }
+ if(config.routerBudgetExhausted){
+  const day=(clock?.start??new Date()).toISOString().slice(0,10);
+  ledgerSeed.providers={openrouter:{day,count:50}};
+ }
+ if(Object.keys(ledgerSeed.models).length||ledgerSeed.providers)fs.writeFileSync(ledger,JSON.stringify(ledgerSeed));
  const provider=draftProvider([primary],ledger,'fake',{
   freeKeys:{groq:'fake',groqFreeTier:true,...(config.router?{openrouter:'fake'}:{})},
-  sleep:async ms=>{assert.ok(config.shortIsolatedLimit,'fallback must not wait');waits.push(ms);t.mock.timers.tick(ms);},
+  onAttempt:e=>{events.push(e);},
+  sleep:async ms=>{assert.ok(config.shortIsolatedLimit||config.geminiRecoverOnSecond,'fallback must not wait');waits.push(ms);t.mock.timers.tick(ms);},
   fetcher:async(url,init)=>{
    const {hostname,pathname}=new URL(String(url));
    if(hostname==='generativelanguage.googleapis.com'){
     seen.push('Gemini');
+    geminiCalls++;
+    if(config.geminiRecoverOnSecond&&geminiCalls>=2)return success();
     if(config.geminiIncomplete)return Response.json({candidates:[{finishReason:'MAX_TOKENS'}]});
+    if(config.geminiRecoverOnSecond)return new Response(null,{status:503});
     return new Response(null,{status:429,headers:{'Retry-After':'90'}});
    }
    if(pathname.endsWith('/key')){
@@ -234,6 +245,8 @@ function roleProvider(t:TestContext,config:{geminiCap?:boolean;groqLimit?:'model
    const role=payload.claims?'semantic':payload.questions?'blind':'isolated';
    seen.push(body.model+':'+role);
    if(config.groqIncomplete&&body.model===freeModels.groqSolver)return Response.json({choices:[{finish_reason:'length'}]});
+   if(config.groqInvalidJson&&body.model===freeModels.groqSolver)return Response.json({choices:[{finish_reason:'stop',message:{content:'not-json'}}]});
+   if(config.groqThrow&&body.model===freeModels.groqSolver)throw config.groqThrow();
    if(config.shortIsolatedLimit&&body.model===freeModels.groqSolver&&role==='isolated'&&!throttled){
     throttled=true;
     return new Response(null,{status:429,headers:{'Retry-After':'5'}});
@@ -255,11 +268,11 @@ function roleProvider(t:TestContext,config:{geminiCap?:boolean;groqLimit?:'model
    assert.ok(!JSON.stringify(payload).includes(roleFixture.explanation));
    return freeSuccess(role==='blind'?[{index:0,independentAnswer:0,possibleAnswers:[0],natural:true,knowledgeCorrect:true,
     optionGrades:roleFixture.choices.map((_,choiceIndex)=>({choiceIndex,completedSentence:choiceSentence(roleFixture,choiceIndex),
-     candidateOrder:[],...flags(choiceIndex===0),acceptable:choiceIndex===0,reason:'Fixture'}))}]
-    :payload.sentences.map(({index}:{index:number})=>({index,...flags(index===0),reason:'Fixture'})));
+     candidateOrder:[],...flags(choiceIndex===0),acceptable:choiceIndex===0,reason:'Fixture'}))}]:
+    payload.sentences.map(({index}:{index:number})=>({index,...flags(index===0),reason:'Fixture'})));
   },
  });
- return {provider,seen,waits,ledger};
+ return {provider,seen,waits,ledger,events};
 }
 const groqRoleCalls=[freeModels.groqSolver+':blind',freeModels.groqSolver+':isolated',freeModels.groqReview+':semantic'];
 for(const groqIncomplete of [false,true]){
@@ -366,10 +379,65 @@ test('missing Qwen verdict fails closed without sending claims to another provid
  assert.equal(row.reason,'FALLBACK_SEMANTIC_REVIEW_REJECTED');
  assert.deepEqual(seen,groqRoleCalls);
 });
-test('Groq server errors do not activate OpenRouter',async t=>{
- const {provider,seen}=roleProvider(t,{groqError:503,router:true});
+for(const transient of [
+ {label:'fetch failed',reason:'FREE_PROVIDER_REQUEST_FAILED',config:{groqThrow:()=>new TypeError('fetch failed')}},
+ {label:'HTTP 503',reason:'FREE_PROVIDER_HTTP_503',config:{groqError:503}},
+ {label:'HTTP 502',reason:'FREE_PROVIDER_HTTP_502',config:{groqError:502}},
+ {label:'timeout',reason:'FREE_PROVIDER_TIMEOUT',config:{groqThrow:()=>new DOMException('The operation was aborted due to timeout','TimeoutError')}},
+] as const){
+ test('Groq '+transient.label+' falls back to OpenRouter once per pass and records provenance',async t=>{
+  const {provider,seen,ledger}=roleProvider(t,{...transient.config,router:true});
+  const [row]=await verifyDeterministic(provider,[roleFixture]);
+  assert.equal(row.accepted,true);
+  assert.deepEqual(row.models,{solver:freeModels.openrouter,isolated:freeModels.openrouter});
+  assert.equal(row.provenance.fallback,true);
+  assert.deepEqual(row.provenance.fallbackProvider,['openrouter']);
+  assert.deepEqual(row.provenance.verificationRounds.map(r=>r.model),[freeModels.openrouter,freeModels.openrouter]);
+  assert.ok(row.provenance.verificationRounds.every(r=>r.fallback===true&&r.fallbackProvider==='openrouter'));
+  assert.equal(row.provenance.verificationRounds[1].semanticReviewerModel,freeModels.groqReview);
+  assert.ok(row.provenance.switches.some(s=>s.from===freeModels.groqSolver&&s.to===freeModels.openrouter&&s.reason===transient.reason));
+  assert.deepEqual(seen,[
+   'Gemini',freeModels.groqSolver+':blind','OpenRouter key',freeModels.openrouter+':blind',
+   freeModels.groqSolver+':isolated','OpenRouter key',freeModels.openrouter+':isolated',
+   freeModels.groqReview+':semantic',
+  ]);
+  assert.equal(seen.filter(entry=>entry===freeModels.openrouter+':blind').length,1);
+  assert.equal(seen.filter(entry=>entry===freeModels.openrouter+':isolated').length,1);
+  assert.equal(ledgerCount(ledger,'openrouter'),2);
+ });
+}
+for(const status of [400,401,403] as const){
+ test('Groq HTTP '+status+' does not switch to OpenRouter and logs the reason',async t=>{
+  const {provider,seen,events,ledger}=roleProvider(t,{groqError:status,router:true});
+  await assert.rejects(provider('verify','',{},{},{openjlptOnly:true}),/DRAFT_MODELS_EXHAUSTED/);
+  assert.deepEqual(seen,['Gemini',freeModels.groqSolver+':isolated']);
+  assert.ok(events.some(e=>e.model===freeModels.groqSolver&&e.status==='error'&&e.error==='FREE_PROVIDER_HTTP_'+status));
+  const providers=JSON.parse(fs.readFileSync(ledger,'utf8')).providers;
+  assert.equal(providers?.openrouter,undefined);
+ });
+}
+test('Groq invalid JSON output does not switch to OpenRouter',async t=>{
+ const {provider,seen,events}=roleProvider(t,{groqInvalidJson:true,router:true});
  await assert.rejects(provider('verify','',{},{},{openjlptOnly:true}),/DRAFT_MODELS_EXHAUSTED/);
  assert.deepEqual(seen,['Gemini',freeModels.groqSolver+':isolated']);
+ assert.ok(events.some(e=>e.model===freeModels.groqSolver&&e.status==='error'&&e.error==='FREE_PROVIDER_INVALID_OUTPUT'));
+});
+test('Groq transient error returns to Gemini recovery when OpenRouter daily budget is exhausted',async t=>{
+ const {provider,seen,waits,events,ledger}=roleProvider(t,{
+  groqThrow:()=>new TypeError('fetch failed'),
+  router:true,
+  routerBudgetExhausted:true,
+  geminiRecoverOnSecond:true,
+ });
+ const output=await provider('verify','',{},{},{openjlptOnly:true});
+ assert.deepEqual(output,[]);
+ assert.equal(modelEvidence(output).model,primary.model);
+ assert.equal(modelEvidence(output).fallback,false);
+ assert.deepEqual(seen,['Gemini',freeModels.groqSolver+':isolated','Gemini']);
+ assert.deepEqual(waits,[30_000]);
+ assert.ok(events.some(e=>e.model===freeModels.groqSolver&&e.status==='error'&&e.error==='FREE_PROVIDER_REQUEST_FAILED'));
+ assert.ok(events.some(e=>e.model===freeModels.openrouter&&e.status==='error'&&e.error==='FREE_PROVIDER_DAILY_BUDGET_REACHED'));
+ assert.equal(ledgerCount(ledger,'openrouter'),50);
 });
 
 const ledgerCount=(file:string,provider:'groq'|'openrouter')=>JSON.parse(fs.readFileSync(file,'utf8')).providers[provider].count;

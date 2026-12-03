@@ -1495,6 +1495,17 @@ Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows
 - A concrete offline assignment reserved two different sources for each of five deficient days, ten sources in total, without reuse between days. A 70-question witness passed validateV2, TOPUP and dailyMix on all seven days. All 68 retained drafts passed again. This establishes offline capacity; model verification and content approval remain pending.
 - Route scope passed. Only this append-only verification entry follows the checked implementation. The two detached check worktrees were removed after preserving their verification evidence.
 
+
+## 2026-12-03 JLPT OpenRouter fallback on Groq transient errors (naetoru/jlpt-openrouter-on-network-error)
+
+- Checked implementation: `048038930adf5467bc2bbfa3e8e166ffa302b8d1` (base `origin/master` `fd977cfbe7cffe79d824d4ea76322ea280d2235d`). Windows x64, Node v24.10.0, npm 11.6.1, clean detached temporary worktree, fresh `.next`.
+- Full `npm run check` from 2026-12-03T15:46:03+07:00 to 2026-12-03T15:47:52+07:00 (ICT, UTC+07:00) exited 0:
+  - `typecheck` PASS
+  - `test` PASS: 464/464 (22/22 prototype + 442/442 core/route, 0 failed, 0 skipped; 46/46 in `draft-provider.test.ts`)
+  - `build` PASS (`next build --webpack`)
+  - `test:app` PASS (16/16 checks)
+- Scope: Groq transient errors (`fetch failed` / network `FREE_PROVIDER_REQUEST_FAILED`, `TimeoutError`, HTTP `5xx`) fall back to OpenRouter `:free` before returning to the Gemini recovery sweep; existing `429`/rate-limit/daily-budget/incomplete branches, OpenRouter constraints (`GET /api/v1/key`, 50/day UTC midnight reset, `:free` suffix, 200/day per provider, `fallback=true` provenance), and non-switching behavior for HTTP `400`/`401`/`403` and invalid JSON are verified by unit tests.
+- Detached temporary worktree removed after check. Only this append-only audit entry follows the checked commit. No generation run, import, merge, or deploy performed.
 ## 2026-12-03 — PWA offline encrypted caching, SRS outbox preservation on session expiry, and logout guard (g1-foundation:35)
 
 - Checked implementation commit: `1d356a69f984cefdcccaeb241ecad77648b0dd50` on branch `naetoru/pwa-offline-srs-sync` synced with `origin/master` `fd977cf` in a temporary detached worktree (removed after verification) on Windows x64, Node v24.10.0, npm 11.6.1, fresh `.next`, disposable OpenJLPT fixture, headless Chrome.

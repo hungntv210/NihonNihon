@@ -21,6 +21,25 @@ const MODEL_COOLDOWN_MS=30_000;
 const MAX_RECOVERY_WAIT_MS=60_000;
 const incompleteOutput=(error:unknown):error is Error=>error instanceof Error&&
  ['AI_OUTPUT_INCOMPLETE','FREE_PROVIDER_OUTPUT_INCOMPLETE'].includes(error.message);
+const NETWORK_ERROR_CODES=new Set([
+ 'ECONNRESET','ECONNREFUSED','EHOSTUNREACH','ENETUNREACH','ENOTFOUND','EAI_AGAIN','EPIPE','ETIMEDOUT',
+ 'ERR_SOCKET_CLOSED','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET','UND_ERR_ABORTED',
+]);
+const GROQ_ROUTER_REASONS=new Set([
+ 'FREE_PROVIDER_HTTP_429','FREE_PROVIDER_RATE_LIMITED','FREE_PROVIDER_DAILY_BUDGET_REACHED','FREE_PROVIDER_TIMEOUT',
+]);
+function isNetworkError(error:unknown):boolean{
+ if(!error||typeof error!=='object')return false;
+ if(error instanceof TypeError&&/fetch failed|terminated|network/iu.test(error.message))return true;
+ const code=(error as NodeJS.ErrnoException).code;
+ if(typeof code==='string'&&NETWORK_ERROR_CODES.has(code))return true;
+ const cause=(error as {cause?:unknown}).cause;
+ return cause!==undefined&&cause!==error&&isNetworkError(cause);
+}
+function isGroqRouterFallbackError(error:unknown,reason:string):boolean{
+ if(GROQ_ROUTER_REASONS.has(reason)||/^FREE_PROVIDER_HTTP_5\d\d$/u.test(reason))return true;
+ return reason==='FREE_PROVIDER_REQUEST_FAILED'&&error instanceof Error&&(error as Error&{networkFailure?:boolean}).networkFailure===true;
+}
 
 async function retrySmallerBatch(call:(payload:unknown)=>Promise<unknown>,payload:unknown,onSplit?:(error:Error)=>void){
  try{return await call(payload);}
@@ -125,10 +144,15 @@ export function draftProvider(profiles:Profile[],ledger:string,key:string,option
      try{return await call(systemPrompt,input,outputSchema);}
      catch(e){
       const message=e instanceof Error?e.message:'';
+      const networkFailure=message==='FREE_PROVIDER_REQUEST_FAILED'||isNetworkError(e);
       const error=/^(?:FREE_PROVIDER|OPENROUTER)_[A-Z0-9_]+$/u.test(message)?message:
-       e instanceof Error&&e.name==='TimeoutError'?'FREE_PROVIDER_TIMEOUT':'FREE_PROVIDER_REQUEST_FAILED';
+       e instanceof Error&&e.name==='TimeoutError'?'FREE_PROVIDER_TIMEOUT':
+       e instanceof SyntaxError?'FREE_PROVIDER_INVALID_OUTPUT':
+       'FREE_PROVIDER_REQUEST_FAILED';
       reportError(model,1,error,input);
-      throw Error(error);
+      const wrapped=Error(error) as Error&{networkFailure?:boolean};
+      if(networkFailure)wrapped.networkFailure=true;
+      throw wrapped;
      }
     };
     let model:string=freeModels.groqSolver,fallbackProvider:FreeProvider='groq';
@@ -140,7 +164,7 @@ export function draftProvider(profiles:Profile[],ledger:string,key:string,option
     catch(e){
      const reason=(e as Error).message;
      if(incompleteOutput(e))incomplete=true;
-     else if(!['FREE_PROVIDER_HTTP_429','FREE_PROVIDER_RATE_LIMITED','FREE_PROVIDER_DAILY_BUDGET_REACHED'].includes(reason))continue;
+     else if(!isGroqRouterFallbackError(e,reason))continue;
      if(!useRouter){noDifferentSolver=true;continue;}
      switches.push({from:model,to:freeModels.openrouter,reason});
      model=freeModels.openrouter;
