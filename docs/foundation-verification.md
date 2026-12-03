@@ -1552,3 +1552,14 @@ Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows
 - Checked merge commit: `0e595ae3edd909b0d6cc78510553367b0d4e87da` (parents `e5f1cfb557eab1b7a4d45093c8b4f969d3f13b42` and `0a29cdc`) on Windows x64, Node v24.10.0, npm 11.6.1, fresh `.next`.
 - Full `npm run check` from 2026-12-03T21:02:28+07:00 to 2026-12-03T21:05:21+07:00 (ICT, UTC+07:00) exited 0: `typecheck` PASS; `test` 482/482 PASS (22/22 prototype + 460/460 core/route, 0 failed, 0 skipped); `build` PASS (`next build --webpack`); `test:app` 16/16 PASS.
 - `node tools/check-route-scope.mjs origin/master naetoru/pwa-offline-srs-sync` PASS (11 changed files, append-only verification log preserved with `origin/master` prefix intact). Only this append-only audit entry follows `0e595ae3edd909b0d6cc78510553367b0d4e87da`.
+
+## 2026-12-03 — Offline page clarity (`naetoru/offline-page-clarity`)
+
+- Checked implementation commit: `a0db0ebb697f4c3e5c1a58bd2d6f1dbef7bb2878` on branch `naetoru/offline-page-clarity` (base `origin/master` `565a22c50b314492bf34ca83a42814143e5dfaf5`) in an isolated worktree on Windows x64, Node v24.10.0, npm 11.6.1, fresh `.next`, disposable OpenJLPT fixture, headless Chrome.
+- Full `npm run check` from 2026-12-03T22:25:43+07:00 to 2026-12-03T22:30:28+07:00 (ICT, UTC+07:00) exited 0:
+  - `typecheck` PASS
+  - `test` PASS: 483/483 (22/22 prototype + 461/461 core/route, 0 failed, 0 skipped; `tests/offline.test.ts` 7/7 verifying `OFFLINE_STATUS`, hidden password form + connection/Tailscale guidance without `/__offline_proof`, visible password form + retry button with proof, and distinct `no_cache` vs `wrong_password` status messages on `UNLOCK`)
+  - `build` PASS (`next build --webpack`)
+  - `test:app` PASS (16/16 checks, including cold offline unlock with updated password label)
+- `node --import tsx "src/app/(study)/srs/browser-check.ts"` from 2026-12-03T22:30:47+07:00 to 2026-12-03T22:31:07+07:00 (ICT) exited 0 (`offlineSync: { beforeSync: 0, queuedOffline: 3, afterSync: 3, afterReplay: 3, afterSyncLogout: 4 }`, 0 browser errors).
+- `src/proxy.ts` is unchanged; AES-GCM private cache encryption and `/login`, `/offline.html`, `/api*`, `/jlpt-daily*`, `Set-Cookie` exclusions remain intact. `node tools/check-route-scope.mjs origin/master naetoru/offline-page-clarity` PASS (6 changed files including this append-only verification entry). Only this append-only audit entry follows `a0db0ebb697f4c3e5c1a58bd2d6f1dbef7bb2878`.
