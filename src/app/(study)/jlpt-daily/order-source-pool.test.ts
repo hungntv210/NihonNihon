@@ -60,7 +60,7 @@ test('non-order repetition keys preserve the original fingerprint and base-stem 
 test('publication uses the full order source even with legacy stored stem fingerprints',t=>{
  const {a,b}=pair(),directory=fs.mkdtempSync(path.join(os.tmpdir(),'order-source-'));
  t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
- const bank=(week:string,questions:typeof a[])=>({week,level:'N5',questions} as Bank);
+ const bank=(week:string,questions:typeof a[]):Bank=>({version:1,week,level:'N5',questions,generatedAt:'2026-12-03T00:00:00Z',model:'fixture',verifierModel:'fixture',promptHash:'fixture',auditPromptHash:'fixture',sourceHashes:{},audit:[]});
  publishBank(bank('2026-11-30',[{...a,date:'2026-11-30'}]),directory);
  assert.doesNotThrow(()=>publishBank(bank('2026-12-07',[b]),directory));
  assert.throws(()=>publishBank(bank('2026-12-14',[{...a,date:'2026-12-14'}]),directory),/REPEATED_WITHIN_THIRTY_DAYS/);
