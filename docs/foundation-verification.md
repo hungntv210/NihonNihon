@@ -1546,3 +1546,9 @@ Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows
   - `node --import tsx "src/app/(study)/shadowing/browser-check.ts"`: 3/3 PASS (31/31 checks each; 72.61s, 70.90s, 72.42s; default 15s timeout and all assertions unchanged).
   - `node --import tsx "src/app/(study)/srs/browser-check.ts"`: PASS (14.67s; `offlineSync: { beforeSync: 0, queuedOffline: 3, afterSync: 3, afterReplay: 3, afterSyncLogout: 4 }`).
 - Scope: added `src/app/(study)/shadowing/browser-check.ts` to `naetoru/pwa-offline-srs-sync` ownership in `tools/check-route-scope.mjs` (`node tools/check-route-scope.mjs origin/master naetoru/pwa-offline-srs-sync` PASS, 11 changed files). `src/proxy.ts`, AES-GCM private cache encryption, and `/api`/`/jlpt-daily`/`Set-Cookie` cache exclusions remain unchanged. Only this append-only audit entry follows `9aba527e4009d0e4d2b95cea2f3ffffb79653fc5`.
+
+## 2026-12-03 — PR #133 sync with master `0a29cdc` (PR #135) after shadowing browser-check fix
+
+- Checked merge commit: `0e595ae3edd909b0d6cc78510553367b0d4e87da` (parents `e5f1cfb557eab1b7a4d45093c8b4f969d3f13b42` and `0a29cdc`) on Windows x64, Node v24.10.0, npm 11.6.1, fresh `.next`.
+- Full `npm run check` from 2026-12-03T21:02:28+07:00 to 2026-12-03T21:05:21+07:00 (ICT, UTC+07:00) exited 0: `typecheck` PASS; `test` 482/482 PASS (22/22 prototype + 460/460 core/route, 0 failed, 0 skipped); `build` PASS (`next build --webpack`); `test:app` 16/16 PASS.
+- `node tools/check-route-scope.mjs origin/master naetoru/pwa-offline-srs-sync` PASS (11 changed files, append-only verification log preserved with `origin/master` prefix intact). Only this append-only audit entry follows `0e595ae3edd909b0d6cc78510553367b0d4e87da`.
