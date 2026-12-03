@@ -15,6 +15,8 @@ const ipadic={
  parallelParticle:'\u4e26\u7acb\u52a9\u8a5e',
  sentenceFinalParticle:'\u7d42\u52a9\u8a5e',
  sharedKa:'\u526f\u52a9\u8a5e\uff0f\u4e26\u7acb\u52a9\u8a5e\uff0f\u7d42\u52a9\u8a5e',
+ continuative:'\u9023\u7528\u5f62',
+ adjectiveTe:'\u9023\u7528\u30c6\u63a5\u7d9a',
 };
 
 const known=(token:GrammarToken|undefined)=>token?.word_type==='KNOWN';
@@ -34,17 +36,17 @@ function kuteDeFunction(surface:string,start:number,tokens:GrammarToken[]){
   // く belongs to the adjective token; this proves the label, never a legal blank cut.
   const i=tokens.findIndex(t=>t.start<=start&&t.end===end-1);
   const adjective=tokens[i],te=tokens[i+1];
-  return known(adjective)&&adjective.pos===ipadic.adjective&&adjective.conjugated_form==='連用テ接続'&&
+  return known(adjective)&&adjective.pos===ipadic.adjective&&adjective.conjugated_form===ipadic.adjectiveTe&&
    adjective.surface_form.endsWith('く')&&te?.end===end&&te.surface_form==='て'&&particle(te,ipadic.conjunctiveParticle)&&
    !['は','も'].includes(tokens[i+2]?.surface_form??'')&&continuesPredicate(tokens.slice(i+2));
  }
  if(surface!=='で')return false;
  const i=tokens.findIndex(t=>t.start===start&&t.end===end),de=tokens[i],next=tokens[i+1];
- // IPADIC also tags some genuine nominal copulas as 格助詞: quarantine those rather than guess.
+ // IPADIC also tags some genuine nominal copulas as case particles: quarantine those rather than guess.
  return nominal(tokens[i-1])&&known(de)&&de.pos===ipadic.auxiliary&&de.basic_form==='だ'&&
-  de.conjugated_form==='連用形'&&!['は','も'].includes(next?.surface_form??'')&&
+  de.conjugated_form===ipadic.continuative&&!['は','も'].includes(next?.surface_form??'')&&
   continuesPredicate(tokens.slice(i+1))&&
-  (next?.basic_form!=='ある'||next.conjugated_form==='連用形'&&tokens[i+2]?.surface_form==='、'&&continuesPredicate(tokens.slice(i+3)));
+  (next?.basic_form!=='ある'||next.conjugated_form===ipadic.continuative&&tokens[i+2]?.surface_form==='、'&&continuesPredicate(tokens.slice(i+3)));
 }
 
 export function matchesGrammarFunction(source:V2Source,surface:string,sentence:string,start:number,tokens=grammarTokens(sentence)){

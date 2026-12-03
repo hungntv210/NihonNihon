@@ -9,40 +9,41 @@ import {runDeterministic,type V2Run} from './v2-run.ts';
 import {verifierHash} from './v2-verifier.ts';
 
 // Original regression sentences; no examination content.
+// Escape backend-only fixture ideographs to keep them out of the shipped UI font corpus.
 const source:V2Source={id:'openjlpt:grammar:kute-de',kind:'grammar',title:'で',reading:null,level:'N5',hash:'authored',english:['authored connector'],pos:[],vietnamese:null,on:[]};
 const matches=(sentence:string,surface:string,start=sentence.indexOf(surface))=>matchesGrammarFunction(source,surface,sentence,start);
 const positive=[
- ['この本は安くておもしろいです。','くて'],
- ['父は医者であり、先生です。','で'],
- ['この部屋は静かで明るいです。','で'],
+ ['この\u672cは\u5b89くておもしろいです。','くて'],
+ ['\u7236は\u533b\u8005であり、\u5148\u751fです。','で'],
+ ['この\u90e8\u5c4bは\u9759かで\u660eるいです。','で'],
 ];
 const negative=[
- ['バスで学校に行きます。','で'],
- ['学校で本を読みます。','で'],
- ['病気で学校を休みます。','で'],
+ ['バスで\u5b66\u6821に\u884cきます。','で'],
+ ['\u5b66\u6821で\u672cを\u8aadみます。','で'],
+ ['\u75c5\u6c17で\u5b66\u6821を\u4f11みます。','で'],
 ];
 for(const [sentence,surface]of positive)test('kute-de accepts original connector: '+sentence,()=>{
  assert.ok(matches(sentence,surface));
  const tokens=grammarTokens(sentence);
- if(surface==='で')assert.ok(tokens.some(t=>t.surface_form==='で'&&t.pos==='助動詞'&&t.basic_form==='だ'&&t.conjugated_form==='連用形'));
- else assert.ok(tokens.some(t=>t.pos==='形容詞'&&t.conjugated_form==='連用テ接続'));
+ if(surface==='で')assert.ok(tokens.some(t=>t.surface_form==='で'&&t.pos==='\u52a9\u52d5\u8a5e'&&t.basic_form==='だ'&&t.conjugated_form==='\u9023\u7528\u5f62'));
+ else assert.ok(tokens.some(t=>t.pos==='\u5f62\u5bb9\u8a5e'&&t.conjugated_form==='\u9023\u7528\u30c6\u63a5\u7d9a'));
 });
 for(const [sentence,surface]of negative)test('kute-de rejects case particle: '+sentence,()=>{
- assert.ok(grammarTokens(sentence).some(t=>t.surface_form==='で'&&t.pos_detail_1==='格助詞'));
+ assert.ok(grammarTokens(sentence).some(t=>t.surface_form==='で'&&t.pos_detail_1==='\u683c\u52a9\u8a5e'));
  assert.equal(matches(sentence,surface),false);
  // The standalone case-particle target keeps its prior behavior.
  assert.ok(matchesGrammarFunction({...source,id:'openjlpt:grammar:de'},surface,sentence,sentence.indexOf(surface)));
 });
 
 test('kute-de fails closed on ambiguous nominal tags, nonconnective copulas and verb te-forms',()=>{
- for(const sentence of ['兄は学生で、弟は先生です。','ここは学校ではありません。','父は医者である。','父は医者であります。','静かで。','静かで。学校で本を読みます。','この本は安くても買いません。','あの店に行ってください。']){
+ for(const sentence of ['\u5144は\u5b66\u751fで、\u5f1fは\u5148\u751fです。','ここは\u5b66\u6821ではありません。','\u7236は\u533b\u8005である。','\u7236は\u533b\u8005であります。','\u9759かで。','\u9759かで。\u5b66\u6821で\u672cを\u8aadみます。','この\u672cは\u5b89くても\u8cb7いません。','あの\u5e97に\u884cってください。']){
   const surface=sentence.includes('くて')?'くて':sentence.includes('で')?'で':'て';
   assert.equal(matches(sentence,surface),false,sentence);
  }
 });
 
 function context(text:string):V2Context{
- const catalog=[source,...[...new Set(grammarTokens(text).filter(t=>t.pos==='名詞'||t.pos==='動詞'||t.pos==='形容詞').map(t=>t.basic_form))].map(title=>({...source,id:'authored:'+title,kind:'vocab' as const,title,pos:['n']}))];
+ const catalog=[source,...[...new Set(grammarTokens(text).filter(t=>t.pos==='\u540d\u8a5e'||t.pos==='\u52d5\u8a5e'||t.pos==='\u5f62\u5bb9\u8a5e').map(t=>t.basic_form))].map(title=>({...source,id:'authored:'+title,kind:'vocab' as const,title,pos:['n']}))];
  return {date:'2026-12-07',mode:'draft_roadmap',level:'N5',catalog,dictionary:catalog,knownKanji:[...text].filter(c=>/\p{Script=Han}/u.test(c)),examples:[{id:'authored:sentence',targetId:source.id,text,english:'Self-authored fixture',notation:null,sourceId:'openjlpt',releaseId:'fixture',attribution:'Self-authored test'}]};
 }
 
@@ -72,7 +73,7 @@ test('order construction preserves a proven adjective connector without cutting 
 });
 
 test('a valid connective outside the movable span cannot justify a particle inside it',()=>{
- const sentence='静かで、学校で本を読みます。',c=context(sentence),de=sentence.lastIndexOf('で');
+ const sentence='\u9759かで、\u5b66\u6821で\u672cを\u8aadみます。',c=context(sentence),de=sentence.lastIndexOf('で');
  const q:V2Question={version:2,mode:c.mode,id:'authored',date:c.date,day:0,position:0,targetId:source.id,sourceHash:source.hash,fingerprint:'authored',explanation:'Self-authored fixture',distractors:[],sentence,type:'grammar',stem:sentence.slice(0,de)+'＿'+sentence.slice(de+1),choices:['で','は','が','を'],correct:0,order:[],starSlot:0};
  assert.throws(()=>validateV2(q,c),/KUTE_DE_PARTICLE_MISMATCH/);
 });
