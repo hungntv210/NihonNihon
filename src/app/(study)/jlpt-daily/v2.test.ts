@@ -7,6 +7,14 @@ import {matchesGrammarFunction} from './grammar-function.ts';
 import {contextMeaning} from './context-sense.ts';
 import {draftProvider} from './draft-provider.ts';
 import {approvedHistory,openStore} from './approved-store.ts';
+test('order phrase candidates split modifiers only at permitted boundaries',()=>{
+ const text='この本はおもしろいです。';
+ assert.equal(phrases(text).join(''),text);
+ assert.equal(phrases(text)[0],'この');
+ const protectedCuts=new Set([0,text.length]);
+ assert.deepEqual(phrases(text,protectedCuts),[text]);
+ assert.equal(phrases('大きい本を読みます。')[0],'大きい');
+});
 const source=(title:string,reading:string,kind:V2Source['kind']='vocab',pos=['n']):V2Source=>({id:'openjlpt:'+kind+':fixture-'+title,title,reading,kind,pos,level:'N5',hash:hash(title),english:['self-authored fixture'],vietnamese:null,on:[]});
 export function context():V2Context{
  const words=[source('私','わたし','vocab',['pn']),source('毎日','まいにち','vocab',['adv']),source('学校','がっこう'),source('日本語','にほんご'),source('勉強','べんきょう','vocab',['vs']),source('校長','こうちょう'),source('日本','にほん'),source('曰本','にほん'),source('本','ほん'),source('名前','なまえ'),source('はし','はし'),source('行','こう')];

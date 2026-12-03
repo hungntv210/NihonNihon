@@ -6,6 +6,7 @@ const ownership = new Map(
   ['srs', 'vocab', 'kanji', 'grammar', 'today-roadmap', 'shadowing', 'common-tools']
     .map(name => [name, [`src/app/(study)/${name}/`]]),
 );
+ownership.set('pokabu/jlpt-grammar-order-pool', ['src/app/(study)/jlpt-daily/', 'tools/check-route-scope.mjs']);
 ownership.set('jlpt-daily', ['src/app/(study)/jlpt-daily/', 'src/app/(study)/jlpt/']);
 ownership.set('backup-jlpt', ['tools/check-route-scope.mjs', 'src/core/backup.ts', 'tools/home-backup.ts', 'tests/jlpt-backup.test.ts', 'src/app/(study)/jlpt-daily/approved-store.ts', 'docs/deploy-home.md']);
 ownership.set('pixel-scenes', ['src/components/pixel-scenes/', 'src/app/(study)/appearance/', 'src/app/(study)/page.tsx', 'src/app/(study)/today-roadmap/page.tsx', 'src/app/(study)/srs/page.tsx', 'src/app/(study)/srs/review-session.tsx', 'src/app/(study)/kanji/page.tsx', 'src/app/(study)/shadowing/page.tsx', 'src/app/(study)/shadowing/use-practice.ts', 'tests/pixel-scenes.test.ts', 'tools/check-route-scope.mjs']);
