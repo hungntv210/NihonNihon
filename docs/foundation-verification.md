@@ -1486,4 +1486,3 @@ Checked merge commit `4a5f5fa3373cc09512c181fd16515ba873a9c2a9` on branch `naeto
 ## 2026-12-03 — JLPT modifier order candidate pool
 
 Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows x64, Node v24.10.0, npm 11.6.1, detached worktree, fresh .next. npm run check 11:00:34–11:02:26 ICT: EXIT 0; typecheck PASS; tests 450/450 (22 prototype + 428 core/route), 0 failed/skipped; build PASS; app gate 16/16 PASS. Scope and diff checks PASS. Offline frozen snapshot 26dc2da7, identical history: Dec 07/09 order 0 -> 3 each, Dec 13 order 0 -> 7; grammar unchanged (0/0/1). Order daily slots across week 0 -> 35. No gates changed; no semantic verification, generation, import, merge or deploy. Audit shim excluded.
-
