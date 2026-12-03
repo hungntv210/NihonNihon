@@ -106,6 +106,7 @@ ownership.set('pokabu/jlpt-dated-gate', ['src/app/(study)/jlpt-daily/approved-st
 ownership.set('naetoru/grammar-42-tick', ['docs/features/g1-grammar.md', 'tools/check-route-scope.mjs']);
 ownership.set('naetoru/pwa-offline-srs-sync', ['public/sw.js', 'src/components/offline-manager.tsx', 'src/app/(study)/srs/outbox.ts', 'src/app/(study)/srs/sync.ts', 'src/app/(study)/srs/sync.test.ts', 'src/app/(study)/srs/review-session.tsx', 'src/app/(study)/srs/browser-check.ts', 'src/app/(study)/shadowing/browser-check.ts', 'tests/offline.test.ts', 'docs/features/g1-foundation.md', 'tools/check-route-scope.mjs']);
 ownership.set('pokabu/g1-vocab-21-tick', ['docs/features/g1-vocab.md', 'tools/check-route-scope.mjs']);
+ownership.set('pokabu/jlpt-daily-43-tick', ['docs/features/g1-jlpt-daily.md', 'tools/check-route-scope.mjs']);
 ownership.set('naetoru/grammar-19-tick', ['docs/features/g1-grammar.md', 'tools/check-route-scope.mjs']);
 ownership.set('naetoru/jlpt-openrouter-on-network-error', ['src/app/(study)/jlpt-daily/draft-provider.ts', 'src/app/(study)/jlpt-daily/draft-provider.test.ts', 'tools/check-route-scope.mjs']);
 ownership.set('foundation', ['src/app/(study)/settings/', 'public/fonts/']);
