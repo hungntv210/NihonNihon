@@ -10,6 +10,7 @@
 /data/backups/
 /data/mt-results/
 /data/reports/
+/data/perf/
 /data/*.sqlite*
 /data/*.db*
 /storage/private/
