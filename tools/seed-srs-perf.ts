@@ -22,7 +22,7 @@ function physicalDirectory(directory: string): string {
   }
 }
 
-type SeedEnvironment = { NIHON_DB_PATH?: string; NIHON_BACKUP_DIR?: string };
+type SeedEnvironment = Record<string, string | undefined>;
 function checkDestination(file: string, env: SeedEnvironment) {
   if (!file?.trim()) throw Error('Destination required: data/perf/srs-100.sqlite');
   const target = path.resolve(file);
