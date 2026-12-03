@@ -1487,6 +1487,14 @@ Checked merge commit `4a5f5fa3373cc09512c181fd16515ba873a9c2a9` on branch `naeto
 
 Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows x64, Node v24.10.0, npm 11.6.1, detached worktree, fresh .next. npm run check 11:00:34–11:02:26 ICT: EXIT 0; typecheck PASS; tests 450/450 (22 prototype + 428 core/route), 0 failed/skipped; build PASS; app gate 16/16 PASS. Scope and diff checks PASS. Offline frozen snapshot 26dc2da7, identical history: Dec 07/09 order 0 -> 3 each, Dec 13 order 0 -> 7; grammar unchanged (0/0/1). Order daily slots across week 0 -> 35. No gates changed; no semantic verification, generation, import, merge or deploy. Audit shim excluded.
 
+## JLPT order source identity and pool — 2026-12-03
+
+- Checked implementation 28c3067266e03a2862bf8b47eab807f880b41988 from master 7a30b26d74c234e909925ebaf61d364f3f7fe14b on Windows x64, Node v24.10.0, npm 11.6.1.
+- The detached clean-build npm run check receipt records exit 0 from 11:49:27 to 11:51:38 ICT (UTC+07:00). Typecheck, prototype 22/22, core/route 434/434, production build and app gate 16/16 passed. The receipt, log and app-gate JSON were inspected before this push.
+- Reproduced offline measurements on the same pinned snapshot and history. Distinct eligible source sentences by date, before to after, were 3 to 42, 3 to 45, 3 to 46, 4 to 49, 5 to 52, 5 to 53 and 5 to 57. The weekly union was 5 to 57. Each day had one collision group combining different sources before the change and zero afterward.
+- A concrete offline assignment reserved two different sources for each of five deficient days, ten sources in total, without reuse between days. A 70-question witness passed validateV2, TOPUP and dailyMix on all seven days. All 68 retained drafts passed again. This establishes offline capacity; model verification and content approval remain pending.
+- Route scope passed. Only this append-only verification entry follows the checked implementation. The two detached check worktrees were removed after preserving their verification evidence.
+
 ## 2026-12-03 — PWA offline encrypted caching and SRS outbox sync (g1-foundation:35)
 
 - Checked implementation commit: `1412b0eb6b27e04748900cf9ecd56c38fd63f368` on branch `naetoru/pwa-offline-srs-sync` from `origin/master` `7a30b26d74c234e909925ebaf61d364f3f7fe14b` in a temporary detached worktree (removed after verification) on Windows x64, Node v24.10.0, npm 11.6.1, fresh `.next`, disposable OpenJLPT fixture, headless Chrome.
