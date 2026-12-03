@@ -13,6 +13,7 @@ import { flushOutbox } from '../src/app/(study)/srs/sync.ts';
 import type { ReviewEvent } from '../src/app/(study)/srs/model.ts';
 import { proxy } from '../src/proxy.ts';
 import { hashPassword } from '../src/core/session.ts';
+import { runLogout } from '../src/components/offline-manager.tsx';
 
 function createMemoryIndexedDB() {
   const databases = new Map<string, Map<string, Map<string, unknown>>>();
@@ -331,7 +332,7 @@ test('server recordReview syncs 3 offline reviews once and ignores exact duplica
   assert.equal(Number(db.prepare('SELECT count(*) n FROM srs_reviews').get()?.n), 3);
 });
 
-test('service worker encrypts cached study/card/lesson pages with AES-GCM, syncs outbox, and never caches /api/*, /jlpt-daily, or Set-Cookie responses', async () => {
+test('service worker encrypts cached study/card/lesson pages with AES-GCM, syncs outbox, preserves outbox on /login redirect and /api/logout fetch, and never caches /api/*, /jlpt-daily, or Set-Cookie responses', async () => {
   let offline = false;
   const syncedOnServer: string[] = [];
   const pages = new Map<string, { body: string; headers?: Record<string, string> }>([
@@ -478,13 +479,13 @@ test('service worker encrypts cached study/card/lesson pages with AES-GCM, syncs
   assert.deepEqual(syncRes, { ok: true, stopped: null, pendingCount: 0 });
   assert.deepEqual(syncedOnServer, ['r1', 'r2', 'r3']);
 
-  // Seed outbox to verify CLEAR preserves outbox while logout and login-redirect wipe BOTH private cache & outbox.
+  // Settings CLEAR wipes PRIVATE cache while keeping unsynced outbox.
   sw.idb.databases.set('nihon-srs-outbox', new Map([['reviews', new Map([['r4', { reviewId: 'r4' }]])]]));
   await sw.sendMessage({ type: 'CLEAR' });
   assert.equal(sw.buckets.has('nihon-private-v1'), false);
   assert.equal(sw.idb.hasDatabase('nihon-srs-outbox'), true, 'settings CLEAR preserves unsynced outbox');
 
-  // Re-enable and test POST /api/logout wipes both PRIVATE cache and nihon-srs-outbox.
+  // POST /api/logout fetch wipes PRIVATE cache & key, never wipes outbox behind user's back.
   assert.deepEqual(await sw.sendMessage({ type: 'ENABLE', password: 'synthetic-offline-pass' }), { ok: true });
   await sw.dispatchFetch('/vocab/item-1', { mode: 'navigate' });
   assert.equal(sw.buckets.has('nihon-private-v1'), true);
@@ -492,21 +493,103 @@ test('service worker encrypts cached study/card/lesson pages with AES-GCM, syncs
 
   const logoutRes = await sw.dispatchFetch('/api/logout', { method: 'POST', mode: 'navigate' });
   assert.equal(logoutRes?.status, 303);
-  assert.equal(sw.buckets.has('nihon-private-v1'), false, 'logout removes private cache');
-  assert.equal(sw.idb.hasDatabase('nihon-srs-outbox'), false, 'logout removes SRS outbox');
+  assert.equal(sw.buckets.has('nihon-private-v1'), false, '/api/logout fetch removes private cache');
+  assert.equal(sw.idb.hasDatabase('nihon-srs-outbox'), true, '/api/logout fetch preserves outbox unless explicitly discarded');
 
-  // Re-enable and verify LOGOUT message and server redirect to /login also wipe both.
+  // LOGOUT message without dropOutbox wipes PRIVATE only; dropOutbox: true deletes outbox too.
   sw.idb.databases.set('nihon-srs-outbox', new Map([['reviews', new Map([['r5', { reviewId: 'r5' }]])]]));
   assert.deepEqual(await sw.sendMessage({ type: 'ENABLE', password: 'synthetic-offline-pass' }), { ok: true });
   await sw.sendMessage({ type: 'LOGOUT' });
   assert.equal(sw.buckets.has('nihon-private-v1'), false);
-  assert.equal(sw.idb.hasDatabase('nihon-srs-outbox'), false);
+  assert.equal(sw.idb.hasDatabase('nihon-srs-outbox'), true);
 
-  sw.idb.databases.set('nihon-srs-outbox', new Map([['reviews', new Map([['r6', { reviewId: 'r6' }]])]]));
   assert.deepEqual(await sw.sendMessage({ type: 'ENABLE', password: 'synthetic-offline-pass' }), { ok: true });
-  await sw.dispatchFetch('/redirected-to-login', { mode: 'navigate' });
+  await sw.sendMessage({ type: 'LOGOUT', dropOutbox: true });
   assert.equal(sw.buckets.has('nihon-private-v1'), false);
   assert.equal(sw.idb.hasDatabase('nihon-srs-outbox'), false);
+
+  // Session expiry redirect to /login wipes PRIVATE cache & key, KEEPS nihon-srs-outbox so it syncs on re-login.
+  sw.idb.databases.set('nihon-srs-outbox', new Map([['reviews', new Map([
+    ['r6', { reviewId: 'r6', cardId: 'c6', rating: 3, reviewedAt: '2026-12-03T02:06:00.000Z', baseUpdatedAt: '', elapsedMs: 300 }],
+  ])]]));
+  assert.deepEqual(await sw.sendMessage({ type: 'ENABLE', password: 'synthetic-offline-pass' }), { ok: true });
+  await sw.dispatchFetch('/srs?mode=quick', { mode: 'navigate' });
+  await sw.dispatchFetch('/redirected-to-login', { mode: 'navigate' });
+  assert.equal(sw.buckets.has('nihon-private-v1'), false, '/login redirect removes private cache');
+  assert.equal(sw.idb.hasDatabase('nihon-srs-outbox'), true, '/login redirect preserves unsynced outbox');
+
+  offline = true;
+  const expiredOffline = await sw.dispatchFetch('/srs?mode=quick', { mode: 'navigate' });
+  assert.equal(await expiredOffline?.text(), 'static:/offline.html', '/login redirect clears in-memory key');
+
+  offline = false;
+  const afterRelogin = await sw.sendMessage({ type: 'SYNC_OUTBOX' });
+  assert.deepEqual(afterRelogin, { ok: true, stopped: null, pendingCount: 0 });
+  assert.deepEqual(syncedOnServer, ['r1', 'r2', 'r3', 'r6']);
+});
+
+test('logout guard blocks /api/logout when outbox has pending items, syncs-then-logs-out or discards only on user choice, and logs out immediately when empty', async () => {
+  async function exec(
+    mode: 'start' | 'sync' | 'discard',
+    current: number,
+    respond: (msg: { type: string; dropOutbox?: boolean }) => Promise<{ ok?: boolean; pendingCount?: number } | null>,
+  ) {
+    const sent: Array<{ type: string; dropOutbox?: boolean }> = [];
+    const submits: boolean[] = [];
+    const result = await runLogout(
+      mode,
+      current,
+      async (msg) => {
+        sent.push(msg);
+        return respond(msg);
+      },
+      (drop) => submits.push(drop),
+    );
+    return { result, sent, submits };
+  }
+
+  // 1) Outbox has 2 pending reviews: start blocks submit and does NOT send LOGOUT or delete outbox.
+  const blocked = await exec('start', 0, async () => ({ ok: true, pendingCount: 2 }));
+  assert.deepEqual(blocked.result, { pending: 2, submitted: false, error: '' });
+  assert.deepEqual(blocked.sent, [{ type: 'OUTBOX_COUNT' }]);
+  assert.deepEqual(blocked.submits, []);
+
+  // 2) User picks "Đồng bộ rồi đăng xuất" when sync fails or leaves items: reports error, stays logged in.
+  const failedSync = await exec('sync', 2, async () => ({ ok: false, pendingCount: 2 }));
+  assert.equal(failedSync.result.submitted, false);
+  assert.equal(failedSync.result.pending, 2);
+  assert.ok(failedSync.result.error.length > 0);
+  assert.deepEqual(failedSync.sent, [{ type: 'SYNC_OUTBOX' }]);
+  assert.deepEqual(failedSync.submits, []);
+
+  const partialSync = await exec('sync', 2, async () => ({ ok: true, pendingCount: 1 }));
+  assert.equal(partialSync.result.submitted, false);
+  assert.equal(partialSync.result.pending, 1);
+  assert.ok(partialSync.result.error.length > 0);
+  assert.deepEqual(partialSync.sent, [{ type: 'SYNC_OUTBOX' }]);
+  assert.deepEqual(partialSync.submits, []);
+
+  // 3) User picks "Đồng bộ rồi đăng xuất" and sync reaches 0: clears PRIVATE and submits logout.
+  const syncedLogout = await exec('sync', 1, async (msg) =>
+    msg.type === 'SYNC_OUTBOX' ? { ok: true, pendingCount: 0 } : { ok: true },
+  );
+  assert.deepEqual(syncedLogout.result, { pending: 0, submitted: true, error: '' });
+  assert.deepEqual(syncedLogout.sent, [{ type: 'SYNC_OUTBOX' }, { type: 'LOGOUT', dropOutbox: false }]);
+  assert.deepEqual(syncedLogout.submits, [false]);
+
+  // 4) User picks "Vẫn đăng xuất (bỏ N lượt)": deletes outbox, clears PRIVATE, and submits logout.
+  const discardLogout = await exec('discard', 2, async () => ({ ok: true }));
+  assert.deepEqual(discardLogout.result, { pending: 0, submitted: true, error: '' });
+  assert.deepEqual(discardLogout.sent, [{ type: 'LOGOUT', dropOutbox: true }]);
+  assert.deepEqual(discardLogout.submits, [true]);
+
+  // 5) Outbox is empty (0): logs out immediately without prompt and clears PRIVATE cache.
+  const emptyLogout = await exec('start', 0, async (msg) =>
+    msg.type === 'OUTBOX_COUNT' ? { ok: true, pendingCount: 0 } : { ok: true },
+  );
+  assert.deepEqual(emptyLogout.result, { pending: 0, submitted: true, error: '' });
+  assert.deepEqual(emptyLogout.sent, [{ type: 'OUTBOX_COUNT' }, { type: 'LOGOUT', dropOutbox: false }]);
+  assert.deepEqual(emptyLogout.submits, [false]);
 });
 
 test('proxy keeps only /icons/*.png public and blocks study/API/JLPT paths without session', (t) => {

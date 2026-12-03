@@ -414,28 +414,24 @@ try {
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'main');
 
-  // Seed 1 pending outbox item before logout to prove logout clears BOTH private cache and outbox queue.
-  await page.goto(origin + '/sources');
-  await page.evaluate(async (rid: string) => {
-    await new Promise<void>((resolve, reject) => {
-      const req = indexedDB.open('nihon-srs-outbox', 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('reviews', { keyPath: 'reviewId' });
-      req.onerror = () => reject(req.error);
-      req.onsuccess = () => {
-        const idb = req.result;
-        const tx = idb.transaction('reviews', 'readwrite');
-        tx.objectStore('reviews').add({ reviewId: rid, cardId: 'logout-check', rating: 3, reviewedAt: new Date().toISOString(), baseUpdatedAt: '', elapsedMs: 100 });
-        tx.oncomplete = () => { idb.close(); resolve(); };
-        tx.onerror = tx.onabort = () => { idb.close(); reject(tx.error); };
-      };
-    });
-  }, randomUUID());
+  const seedPendingReview = async (reviewId: string, cardId: string) => {
+    await page.evaluate(async ({ rid, cid }: { rid: string; cid: string }) => {
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('nihon-srs-outbox', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('reviews', { keyPath: 'reviewId' });
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const idb = req.result;
+          const tx = idb.transaction('reviews', 'readwrite');
+          tx.objectStore('reviews').add({ reviewId: rid, cardId: cid, rating: 3, reviewedAt: new Date().toISOString(), baseUpdatedAt: '', elapsedMs: 100 });
+          tx.oncomplete = () => { idb.close(); resolve(); };
+          tx.onerror = tx.onabort = () => { idb.close(); reject(tx.error); };
+        };
+      });
+    }, { rid: reviewId, cid: cardId });
+  };
 
-  await page.getByRole('button', { name: 'Đăng xuất' }).filter({ visible: true }).click();
-  await page.waitForURL(origin + '/login');
-  await page.goto(origin + '/sources');
-  assert.ok(page.url().endsWith('/login'));
-  const postLogout = await page.evaluate(async () => {
+  const readCacheAndOutbox = async () => page.evaluate(async () => {
     const privKeys = (await caches.has('nihon-private-v1')) ? (await (await caches.open('nihon-private-v1')).keys()).length : 0;
     const outboxCount = await new Promise<number>((resolve) => {
       const req = indexedDB.open('nihon-srs-outbox', 1);
@@ -450,8 +446,69 @@ try {
     });
     return { privKeys, outboxCount };
   });
-  assert.equal(postLogout.privKeys, 0, 'logout removes private offline cache');
-  assert.equal(postLogout.outboxCount, 0, 'logout removes SRS outbox queue');
+
+  // Logout with 1 unsynced outbox item blocks submit, warns user, refuses sync-logout when sync fails, and clears both only on explicit discard.
+  await page.goto(origin + '/sources');
+  await page.locator('main h1').waitFor();
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await seedPendingReview(randomUUID(), 'logout-discard-check');
+
+  await page.getByRole('button', { name: 'Đăng xuất' }).filter({ visible: true }).click();
+  await page.waitForFunction(
+    () => document.body.textContent?.includes('Còn 1 lượt ôn chưa đồng bộ') ?? false,
+    undefined,
+    { timeout: 15000 },
+  );
+  assert.ok(page.url().endsWith('/sources'), 'logout with pending outbox stays on page until user chooses');
+  await page.getByRole('button', { name: 'Đồng bộ rồi đăng xuất', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Vẫn đăng xuất (bỏ 1 lượt)', exact: true }).waitFor();
+
+  // Trying "Đồng bộ rồi đăng xuất" when review cannot sync reports error and keeps user logged in with outbox intact.
+  await page.getByRole('button', { name: 'Đồng bộ rồi đăng xuất', exact: true }).click();
+  await page.waitForFunction(
+    () => document.body.textContent?.includes('Chưa đồng bộ được.') ?? false,
+    undefined,
+    { timeout: 15000 },
+  );
+  assert.ok(page.url().endsWith('/sources'), 'failed sync-then-logout does not log out');
+  assert.equal((await readCacheAndOutbox()).outboxCount, 1, 'failed sync-then-logout preserves outbox');
+
+  // Choosing "Vẫn đăng xuất (bỏ 1 lượt)" deletes outbox, wipes private cache, and logs out.
+  await page.getByRole('button', { name: 'Vẫn đăng xuất (bỏ 1 lượt)', exact: true }).click();
+  await page.waitForURL(origin + '/login');
+  await page.goto(origin + '/sources');
+  assert.ok(page.url().endsWith('/login'));
+  const postDiscardLogout = await readCacheAndOutbox();
+  assert.equal(postDiscardLogout.privKeys, 0, 'discard logout removes private offline cache');
+  assert.equal(postDiscardLogout.outboxCount, 0, 'discard logout removes SRS outbox queue');
+
+  // Log back in and verify "Đồng bộ rồi đăng xuất" syncs a valid pending review before logging out.
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Mở góc học tập' }).click();
+  await page.waitForURL(origin + '/');
+  await page.goto(origin + '/sources');
+  await page.locator('main h1').waitFor();
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  const syncLogoutId = randomUUID();
+  await seedPendingReview(syncLogoutId, a.cardId);
+
+  await page.getByRole('button', { name: 'Đăng xuất' }).filter({ visible: true }).click();
+  await page.waitForFunction(
+    () => document.body.textContent?.includes('Còn 1 lượt ôn chưa đồng bộ') ?? false,
+    undefined,
+    { timeout: 15000 },
+  );
+  assert.ok(page.url().endsWith('/sources'), 'logout with valid pending item prompts before submitting');
+  await page.getByRole('button', { name: 'Đồng bộ rồi đăng xuất', exact: true }).click();
+  await page.waitForURL(origin + '/login');
+
+  const postSyncLogout = await readCacheAndOutbox();
+  assert.equal(postSyncLogout.privKeys, 0, 'sync-then-logout clears private offline cache');
+  assert.equal(postSyncLogout.outboxCount, 0, 'sync-then-logout empties outbox after syncing');
+  const finalDb = new DatabaseSync(dbPath, { readOnly: true });
+  assert.equal(Number(finalDb.prepare('SELECT count(*) n FROM srs_reviews').get()!.n), 4, 'sync-then-logout persisted pending review before logout');
+  assert.ok(finalDb.prepare('SELECT review_id FROM srs_reviews WHERE review_id=?').get(syncLogoutId), 'synced reviewId present in server DB');
+  finalDb.close();
 
   assert.deepEqual(outside, []);
   assert.deepEqual(errors, []);
@@ -467,10 +524,10 @@ try {
       'local fonts',
       'desktop/mobile',
       'offline 3 SRS reviews + vocab/kanji/grammar cards + downloaded lesson + exact 3-review deduped sync',
-      'AES-GCM private cache + /api & /jlpt-daily excluded + logout wipes cache & outbox',
+      'AES-GCM private cache + /api & /jlpt-daily excluded + logout guard warns/syncs/discards safely',
       'no browser errors',
     ],
-    offlineSync: { beforeSync: beforeCount, queuedOffline: 3, afterSync: 3, afterReplay: 3 },
+    offlineSync: { beforeSync: beforeCount, queuedOffline: 3, afterSync: 3, afterReplay: 3, afterSyncLogout: 4 },
     demo: 'OpenJLPT only',
     screenshots: ['foundation-desktop.png', 'foundation-mobile.png', 'srs-offline.png'],
   };
