@@ -414,8 +414,8 @@ try {
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'main');
 
-  const seedPendingReview = async (reviewId: string, cardId: string) => {
-    await page.evaluate(async ({ rid, cid }: { rid: string; cid: string }) => {
+  const seedPendingReview = async (reviewId: string, cardId: string, baseUpdatedAt = '') => {
+    await page.evaluate(async ({ rid, cid, updated }: { rid: string; cid: string; updated: string }) => {
       await new Promise<void>((resolve, reject) => {
         const req = indexedDB.open('nihon-srs-outbox', 1);
         req.onupgradeneeded = () => req.result.createObjectStore('reviews', { keyPath: 'reviewId' });
@@ -423,12 +423,12 @@ try {
         req.onsuccess = () => {
           const idb = req.result;
           const tx = idb.transaction('reviews', 'readwrite');
-          tx.objectStore('reviews').add({ reviewId: rid, cardId: cid, rating: 3, reviewedAt: new Date().toISOString(), baseUpdatedAt: '', elapsedMs: 100 });
+          tx.objectStore('reviews').add({ reviewId: rid, cardId: cid, rating: 3, reviewedAt: new Date().toISOString(), baseUpdatedAt: updated, elapsedMs: 100 });
           tx.oncomplete = () => { idb.close(); resolve(); };
           tx.onerror = tx.onabort = () => { idb.close(); reject(tx.error); };
         };
       });
-    }, { rid: reviewId, cid: cardId });
+    }, { rid: reviewId, cid: cardId, updated: baseUpdatedAt });
   };
 
   const readCacheAndOutbox = async () => page.evaluate(async () => {
@@ -486,11 +486,33 @@ try {
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Mở góc học tập' }).click();
   await page.waitForURL(origin + '/');
+  const freshDb = new DatabaseSync(dbPath, { readOnly: true });
+  const freshItemId = String(
+    freshDb
+      .prepare("SELECT item_id FROM content_items WHERE kind IN ('vocab','kanji') AND item_id NOT IN (SELECT item_id FROM srs_cards) ORDER BY item_id LIMIT 1")
+      .get()!.item_id,
+  );
+  freshDb.close();
+  const createdCard = await page.evaluate(async (id: string) => {
+    const r = await fetch('/api/review/cards', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId: id, cardType: 'recognition' }),
+    });
+    return { status: r.status, body: await r.json() };
+  }, freshItemId);
+  assert.equal(createdCard.status, 201);
+  const cardDb = new DatabaseSync(dbPath, { readOnly: true });
+  const freshCardRow = cardDb
+    .prepare('SELECT card_id, updated_at FROM srs_cards WHERE card_id=?')
+    .get(createdCard.body.cardId) as { card_id: string; updated_at: string };
+  cardDb.close();
+
   await page.goto(origin + '/sources');
   await page.locator('main h1').waitFor();
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   const syncLogoutId = randomUUID();
-  await seedPendingReview(syncLogoutId, a.cardId);
+  await seedPendingReview(syncLogoutId, freshCardRow.card_id, freshCardRow.updated_at);
 
   await page.getByRole('button', { name: 'Đăng xuất' }).filter({ visible: true }).click();
   await page.waitForFunction(
