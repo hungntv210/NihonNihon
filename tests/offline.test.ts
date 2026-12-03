@@ -614,3 +614,30 @@ test('proxy keeps only /icons/*.png public and blocks study/API/JLPT paths witho
     assert.ok(res.headers.get('location')?.endsWith('/login'), pagePath);
   }
 });
+
+test('service worker ignores cross-origin YouTube requests and shadowing browser-check isolates mocked routes from SW', async () => {
+  let fetched = 0;
+  const sw = loadServiceWorker(async () => {
+    fetched++;
+    return new Response('should-not-be-fetched', { status: 200 });
+  });
+  await sw.install();
+  await sw.sendMessage({ type: 'ENABLE', password: 'synthetic-offline-pass' });
+
+  for (const url of [
+    'https://www.youtube.com/iframe_api',
+    'https://www.youtube-nocookie.com/embed/testVideo01?enablejsapi=1',
+  ]) {
+    const res = await sw.dispatchFetch(url, { mode: 'no-cors' });
+    assert.equal(res, undefined, `SW must pass through cross-origin ${url}`);
+  }
+  assert.equal(fetched, 0, 'SW must not call fetch() for cross-origin requests');
+  assert.equal(sw.buckets.get('nihon-static-v1')?.has('https://www.youtube.com/iframe_api'), false);
+  assert.equal(sw.buckets.get('nihon-private-v1')?.has('https://www.youtube.com/iframe_api'), false);
+
+  const checkSource = fs.readFileSync(path.resolve('src/app/(study)/shadowing/browser-check.ts'), 'utf8');
+  assert.match(checkSource, /serviceWorkers:\s*'block'/, 'shadowing browser-check must block SW so page.route cannot race with clients.claim');
+  const routeIndex = checkSource.indexOf("page.route('https://www.youtube.com/iframe_api'");
+  const gotoIndex = checkSource.indexOf("page.goto(origin + '/shadowing')");
+  assert.ok(routeIndex > 0 && gotoIndex > routeIndex, 'YouTube route mocks must be registered before navigating to /shadowing');
+});
