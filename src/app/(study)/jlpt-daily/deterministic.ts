@@ -147,7 +147,7 @@ function make(c:V2Context,s:V2Source,type:QuestionType,stem:string,answer:string
 // or inflection is generated. Order windows leave attested fixed context visible.
 export function phrases(text:string,allowed?:ReadonlySet<number>){
  const parts:string[]=[];let pending='';
- const modifiers=new Set(grammarTokens(text).filter(t=>t.pos==='形容詞'||t.pos==='連体詞').map(t=>t.end));
+ const modifiers=new Set(grammarTokens(text).filter(t=>t.pos==='\u5f62\u5bb9\u8a5e'||t.pos==='\u9023\u4f53\u8a5e').map(t=>t.end));
  const tokens=[...new Intl.Segmenter('ja',{granularity:'word'}).segment(text)];
  for(const [i,t] of tokens.entries()){
   pending+=t.segment;
