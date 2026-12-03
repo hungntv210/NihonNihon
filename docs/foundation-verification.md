@@ -1523,3 +1523,16 @@ Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows
 - Route scope and merge-tree PASS: the PR still changes exactly the same 10 paths. The registry differs from master by exactly one added PWA ownership line, preserving the OpenRouter ownership line. `src/proxy.ts` is unchanged from both master and the previous PR head.
 - Summed default-zlib gzip of emitted `.next/static/chunks/**/*.js` is 474,365 B across 99 files, exceeding the unchanged 473,494 B ceiling by 871 B. A clean master build at the same absolute temporary path with the same installed dependency tree measures 474,344 B, exceeding the ceiling by 850 B; the candidate is 21 B larger. Browser-budget acceptance is therefore not established by this synchronization. No gate, test, timeout or ceiling was changed.
 - Only this append-only audit entry follows the checked merge commit. No PWA logic changes, PR merge, deployment, content generation or import were performed. Dedicated PWA browser checks and physical-device acceptance were not rerun in this synchronization task.
+
+## 2026-12-03 — Shadowing browser-check SW isolation fix on PR #133 (`naetoru/pwa-offline-srs-sync`)
+
+- Checked implementation commit: `9aba527e4009d0e4d2b95cea2f3ffffb79653fc5` (on `naetoru/pwa-offline-srs-sync`, base `origin/master` `070d13f1a6c822d26137fa41453e1e672db5374c`) on Windows x64, Node v24.10.0, npm 11.6.1, fresh `.next`, disposable OpenJLPT fixture, headless Chrome.
+- Full `npm run check` from 2026-12-03T20:52:13+07:00 to 2026-12-03T20:54:24+07:00 (ICT, UTC+07:00) exited 0:
+  - `typecheck` PASS
+  - `test` PASS: 470/470 (22/22 prototype + 448/448 core/route, 0 failed, 0 skipped; `tests/offline.test.ts` 6/6 including cross-origin YouTube SW pass-through and shadowing browser-check SW isolation checks)
+  - `build` PASS (`next build --webpack`)
+  - `test:app` PASS (16/16 checks)
+- Browser checks on clean build of `9aba527e4009d0e4d2b95cea2f3ffffb79653fc5`:
+  - `node --import tsx "src/app/(study)/shadowing/browser-check.ts"`: 3/3 PASS (31/31 checks each; 72.61s, 70.90s, 72.42s; default 15s timeout and all assertions unchanged).
+  - `node --import tsx "src/app/(study)/srs/browser-check.ts"`: PASS (14.67s; `offlineSync: { beforeSync: 0, queuedOffline: 3, afterSync: 3, afterReplay: 3, afterSyncLogout: 4 }`).
+- Scope: added `src/app/(study)/shadowing/browser-check.ts` to `naetoru/pwa-offline-srs-sync` ownership in `tools/check-route-scope.mjs` (`node tools/check-route-scope.mjs origin/master naetoru/pwa-offline-srs-sync` PASS, 11 changed files). `src/proxy.ts`, AES-GCM private cache encryption, and `/api`/`/jlpt-daily`/`Set-Cookie` cache exclusions remain unchanged. Only this append-only audit entry follows `9aba527e4009d0e4d2b95cea2f3ffffb79653fc5`.
