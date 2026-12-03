@@ -1,5 +1,5 @@
 import {toHiragana,toKatakana,toRomaji} from 'wanakana';
-import {hash,fingerprint,requireValue,type Question,type Draft,type QuestionType} from './model.ts';
+import {hash,fingerprint,repetitionKey,requireValue,type Question,type Draft,type QuestionType} from './model.ts';
 import {plainJapanese,hardQuestionIssues,strictDraftIssues,draftCollisionIssues,samePartOfSpeech} from './hard-qa.ts';
 import {draftContextLexicon} from './word-evidence.ts';
 import {confusionGroups,learnedGrammarForms} from './confusion-groups.ts';
@@ -205,7 +205,7 @@ export function validateV2(q:V2Question,c:V2Context,history:Question[]=[]){
  }
  if(!lexicons.has(c))lexicons.set(c,draftContextLexicon(c.catalog,c.dictionary));const lexical=strictDraftIssues(q,lexicons.get(c)!);requireValue(!lexical.length,'STRICT_QA_'+lexical.join(','));
  const collisions=draftCollisionIssues(q,history.filter(h=>Math.abs(Date.parse(h.date)-Date.parse(q.date))<=30*86400000),c.catalog);requireValue(!collisions.length,'COLLISION_'+collisions.join(','));
- requireValue(!history.some(h=>h.fingerprint===fingerprint(q.stem)&&Math.abs(Date.parse(h.date)-Date.parse(q.date))<=30*86400000),'REPEATED_WITHIN_THIRTY_DAYS');
+ requireValue(!history.some(h=>repetitionKey(h)===repetitionKey(q)&&Math.abs(Date.parse(h.date)-Date.parse(q.date))<=30*86400000),'REPEATED_WITHIN_THIRTY_DAYS');
  requireValue(q.fingerprint===fingerprint(q.stem),'FINGERPRINT_CHANGED');return q;
 }
 export type CandidateDiagnostic={date:string;type:QuestionType;reason:string;stem:string;answer:string;targetId:string;group:string[];learned:{id:string;surface:string}[];eligible:string[]};
@@ -239,8 +239,12 @@ export function candidates(c:V2Context,report?: (row:CandidateDiagnostic)=>void)
    const orderMatch=s.kind==='grammar'?surfaces.map(value=>({index:grammarOccurrence(s,value,sentence,boundaries,tokens),value})).find(m=>m.index>=0):undefined;
    if(orderMatch){
     const edges=tokenEdges(tokens),allowed=orderBoundaries(sentence,c,example);
-    const parts=phrases(sentence,new Set([...allowed].filter(cut=>edges.has(cut))));for(let from=0;from+4<=parts.length;from++)if(parts.length>=4){const fragments=parts.slice(from,from+4);const offset=parts.slice(0,from).join('').length;if(orderMatch.index<offset||orderMatch.index+orderMatch.value.length>offset+fragments.join('').length)continue;
-     attempt(()=>{const choices=stable(fragments,c.date+example.id,v=>v),order=fragments.map(f=>choices.indexOf(f)),starSlot=1,stem=parts.slice(0,from).join('')+'＿ ★ ＿ ＿'+parts.slice(from+4).join(''),correct=order[starSlot],fp=fingerprint(stem);const q:V2Question={version:2,mode:c.mode,id:hash({date:c.date,target:s.id,fp}).slice(0,32),date:c.date,fingerprint:fp,day:0,position:0,type:'order',targetId:s.id,stem,choices,correct,order,starSlot,distractors:[],sourceHash:s.hash,example,sentence,explanation:''};q.explanation=explanation(q,s);return q;});
+    const cuts=[...allowed].filter(cut=>edges.has(cut)).sort((a,b)=>a-b);
+    // Phrase-only cuts miss short attested sentences. Also try finer proven token cuts.
+    const wordCuts=cuts.filter(cut=>cut===0||cut===sentence.length||!/[\p{P}\s]/u.test(sentence[cut]));
+    const wordParts=wordCuts.slice(1).map((end,i)=>sentence.slice(wordCuts[i],end));
+    for(const parts of [phrases(sentence,new Set(cuts)),wordParts])for(let from=0;from+4<=parts.length;from++)if(parts.length>=4){const fragments=parts.slice(from,from+4);const offset=parts.slice(0,from).join('').length;if(orderMatch.index<offset||orderMatch.index+orderMatch.value.length>offset+fragments.join('').length)continue;
+     attempt(()=>{const choices=stable(fragments,c.date+example.id,v=>v),order=fragments.map(f=>choices.indexOf(f)),starSlot=1,stem=parts.slice(0,from).join('')+'＿ ★ ＿ ＿'+parts.slice(from+4).join(''),correct=order[starSlot],fp=fingerprint(stem);const q:V2Question={version:2,mode:c.mode,id:hash({date:c.date,target:s.id,fp,sentence}).slice(0,32),date:c.date,fingerprint:fp,day:0,position:0,type:'order',targetId:s.id,stem,choices,correct,order,starSlot,distractors:[],sourceHash:s.hash,example,sentence,explanation:''};q.explanation=explanation(q,s);return q;});
     }
    }
   }

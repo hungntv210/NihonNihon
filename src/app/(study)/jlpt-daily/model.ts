@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import {plainJapanese,hardQuestionIssues} from './hard-qa.ts';
+import {plainJapanese,hardQuestionIssues,orderSourceKey} from './hard-qa.ts';
 export const questionTypes = ['reading','spelling','context','synonym','usage','grammar','order','paragraph'] as const;
 export type QuestionType = typeof questionTypes[number];
 export type Level = 'N5'|'N4'|'N3'|'N2'|'N1';
@@ -13,6 +13,8 @@ export function requireValue(condition:unknown,message:string):asserts condition
 export function validDate(s:string){return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;}
 export const plusDays=(date:string,n:number)=>new Date(Date.parse(date+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
 export const fingerprint=(s:string)=>hash(s.normalize('NFKC').replace(/[\s\p{P}\p{S}]/gu,'').toLowerCase());
+// Keep stored fingerprints/IDs compatible; order repetition uses its full source.
+export const repetitionKey=(q:Draft)=>q.type==='order'?'order:'+orderSourceKey(q):fingerprint(q.stem);
 const text=(s:unknown,max:number)=>typeof s==='string'&&s.trim().length>0&&s.length<=max&&s===s.normalize('NFC');
 export function validateQuestion(raw:unknown,catalog:Source[],week:string,level:Level,history:Question[]=[]):Question{
  requireValue(validDate(week)&&new Date(week+'T00:00:00Z').getUTCDay()===1,'WEEK_MUST_START_MONDAY');
@@ -30,13 +32,13 @@ export function validateQuestion(raw:unknown,catalog:Source[],week:string,level:
   requireValue([...q.stem,...q.choices.join('')].filter(c=>/\p{Script=Han}/u.test(c)).every(c=>knownKanji.has(c)),'UNLEARNED_KANJI');
   const issues=hardQuestionIssues(q,source,catalog);requireValue(!issues.length,'HARD_QA_'+issues.join(','));
   const date=plusDays(week,q.day),fp=fingerprint(q.stem),slot=q.day+':'+q.position;
-  requireValue(!history.some(old=>old.fingerprint===fp&&Math.abs(Date.parse(date)-Date.parse(old.date))<=30*86400000),'REPEATED_WITHIN_THIRTY_DAYS');
+  requireValue(!history.some(old=>repetitionKey(old)===repetitionKey(q)&&Math.abs(Date.parse(date)-Date.parse(old.date))<=30*86400000),'REPEATED_WITHIN_THIRTY_DAYS');
   return {...q,id:hash({week,level,slot,fp}).slice(0,32),fingerprint:fp,date};
 }
 function validateDays(input:unknown,catalog:Source[],week:string,level:Level,history:Question[],days:number[],wholeWeek:boolean):Question[]{
  requireValue(Array.isArray(input)&&input.length===days.length*10,wholeWeek?'NEED_SEVENTY_QUESTIONS':'NEED_TEN_QUESTIONS');
  const seen=new Set<string>(),positions=new Set<string>();
- const rows=input.map(raw=>{const q=validateQuestion(raw,catalog,week,level,history),slot=q.day+':'+q.position;requireValue(days.includes(q.day),'INVALID_QUESTION');requireValue(!seen.has(q.fingerprint)&&!positions.has(slot),'DUPLICATE_QUESTION');seen.add(q.fingerprint);positions.add(slot);return q;});
+ const rows=input.map(raw=>{const q=validateQuestion(raw,catalog,week,level,history),slot=q.day+':'+q.position,key=repetitionKey(q);requireValue(days.includes(q.day),'INVALID_QUESTION');requireValue(!seen.has(key)&&!positions.has(slot),'DUPLICATE_QUESTION');seen.add(key);positions.add(slot);return q;});
  if(wholeWeek)requireValue((['reading','spelling','grammar','order'] as const).every(t=>rows.some(q=>q.type===t)),'MISSING_WEEKLY_QUESTION_TYPE');
  for(const day of days){const selected=rows.filter(q=>q.day===day);requireValue(selected.length===10&&new Set(selected.map(q=>q.type)).size>=3&&selected.some(q=>['grammar','order','paragraph'].includes(q.type))&&selected.some(q=>!['grammar','order','paragraph'].includes(q.type)),'INVALID_DAILY_MIX');}
  return rows.sort((a,b)=>a.day-b.day||a.position-b.position);

@@ -2,7 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {approvedBank} from './approved-store.ts';
 import fs from 'node:fs';import path from 'node:path';import { randomUUID } from 'node:crypto';
 import { databasePath } from '../../../core/config.ts';import { enqueueCard,type CardType } from '../../../core/review.ts';
-import { type Source,type Bank,type Question,type Level,validateDrafts,validateAudit,requireValue,plusDays } from './model.ts';
+import { type Source,type Bank,type Question,type Level,validateDrafts,validateAudit,requireValue,plusDays,repetitionKey } from './model.ts';
 export type Attempt={date:string;questionId:string;type:string;choice:number;correct:boolean;cardId:string|null};
 type State={version:1;attempts:Attempt[]};
 export const storeDirectory=()=>path.resolve(process.env.NIHON_JLPT_PATH||path.join(path.dirname(databasePath()),'private','jlpt-daily'));
@@ -22,7 +22,7 @@ export function withStoreLock<T>(directory:string,action:()=>T):T{
 }
 function atomic(file:string,value:unknown){const temporary=file+'.'+randomUUID()+'.tmp';try{fs.writeFileSync(temporary,JSON.stringify(value),{flag:'wx',mode:0o600});fs.renameSync(temporary,file);}finally{if(fs.existsSync(temporary))fs.unlinkSync(temporary);}}
 export function publishBank(bank:Bank,directory=storeDirectory()){
- return withStoreLock(directory,()=>{const file=path.join(directory,`week-${bank.week}-${bank.level}.json`);requireValue(!fs.existsSync(file),'WEEK_ALREADY_EXISTS');const history=savedBanks(directory).flatMap(b=>b.questions);requireValue(!bank.questions.some(q=>history.some(old=>old.fingerprint===q.fingerprint&&Math.abs(Date.parse(q.date)-Date.parse(old.date))<=30*86400000)),'REPEATED_WITHIN_THIRTY_DAYS');atomic(file,bank);return file;});
+ return withStoreLock(directory,()=>{const file=path.join(directory,`week-${bank.week}-${bank.level}.json`);requireValue(!fs.existsSync(file),'WEEK_ALREADY_EXISTS');const history=savedBanks(directory).flatMap(b=>b.questions);requireValue(!bank.questions.some(q=>history.some(old=>repetitionKey(old)===repetitionKey(q)&&Math.abs(Date.parse(q.date)-Date.parse(old.date))<=30*86400000)),'REPEATED_WITHIN_THIRTY_DAYS');atomic(file,bank);return file;});
 }
 export function gradeAnswer(input:{questionId:string;choice:number},day:{date:string;week:string;level:Level},catalog:Source[],options:{directory?:string;approvedCatalog?:Source[];dbFile?:string;now?:Date;enqueue?:(id:string,type:CardType,now:Date)=>{cardId:string}}={}){
  const directory=options.directory??storeDirectory();return withStoreLock(directory,()=>{
