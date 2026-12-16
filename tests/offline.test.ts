@@ -445,7 +445,7 @@ test('service worker encrypts cached study/card/lesson pages with AES-GCM, syncs
   const lockedFallback = await sw.dispatchFetch('/srs?mode=quick', { mode: 'navigate' });
   assert.equal(await lockedFallback?.text(), 'static:/offline.html');
 
-  assert.deepEqual(await sw.sendMessage({ type: 'UNLOCK', password: 'wrong-password' }), { ok: false });
+  assert.deepEqual(await sw.sendMessage({ type: 'UNLOCK', password: 'wrong-password' }), { ok: false, reason: 'wrong_password' });
   assert.deepEqual(await sw.sendMessage({ type: 'UNLOCK', password: 'synthetic-offline-pass' }), { ok: true });
 
   // Unlocked offline reads decrypt all cached study/card/lesson pages with Cache-Control: no-store.
@@ -640,4 +640,169 @@ test('service worker ignores cross-origin YouTube requests and shadowing browser
   const routeIndex = checkSource.indexOf("page.route('https://www.youtube.com/iframe_api'");
   const gotoIndex = checkSource.indexOf("page.goto(origin + '/shadowing')");
   assert.ok(routeIndex > 0 && gotoIndex > routeIndex, 'YouTube route mocks must be registered before navigating to /shadowing');
+});
+
+function mountOfflinePage(sw: ReturnType<typeof loadServiceWorker>) {
+  const html = fs.readFileSync(path.resolve('public/offline.html'), 'utf8');
+  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, 'public/offline.html must contain inline script');
+
+  const hasInitialHidden = (id: string) => new RegExp(`<[^>]+id="${id}"[^>]*\\bhidden\\b`).test(html);
+  const titleEl = { textContent: 'Không kết nối được máy chủ' };
+  const noCachePanel = { hidden: hasInitialHidden('no-cache-panel') };
+  const unlockPanel = { hidden: hasInitialHidden('unlock-panel') };
+  const passwordInput = { value: '' };
+  const unlockForm: {
+    hidden: boolean;
+    onsubmit: ((e: { preventDefault: () => void }) => Promise<void> | void) | null;
+    querySelector: (sel: string) => typeof passwordInput | null;
+  } = {
+    hidden: hasInitialHidden('unlock-form'),
+    onsubmit: null,
+    querySelector: (sel: string) => (sel === 'input' ? passwordInput : null),
+  };
+  const statusEl = { textContent: '' };
+  const retryOfflineBtn: { onclick: (() => void) | null } = { onclick: null };
+  const retryConnectBtn: { onclick: (() => void) | null } = { onclick: null };
+
+  const byId = new Map<string, unknown>([
+    ['page-title', titleEl],
+    ['no-cache-panel', noCachePanel],
+    ['unlock-panel', unlockPanel],
+    ['unlock-form', unlockForm],
+    ['retry-offline', retryOfflineBtn],
+    ['retry-connect', retryConnectBtn],
+  ]);
+
+  let reloads = 0;
+  const documentObj = {
+    title: '',
+    getElementById: (id: string) => byId.get(id) ?? null,
+    querySelector: (sel: string) => (sel === '[role=status]' ? statusEl : null),
+  };
+
+  class MockMessageChannel {
+    port1: { onmessage: ((ev: { data: unknown }) => void) | null; close: () => void };
+    port2: { postMessage: (data: unknown) => void };
+    constructor() {
+      this.port1 = { onmessage: null, close: () => {} };
+      this.port2 = {
+        postMessage: (data: unknown) => {
+          queueMicrotask(() => this.port1.onmessage?.({ data }));
+        },
+      };
+    }
+  }
+
+  const controller = {
+    postMessage(payload: unknown, transfer?: Array<{ postMessage: (data: unknown) => void }>) {
+      void sw.sendMessage(payload).then(reply => {
+        transfer?.[0]?.postMessage(reply);
+      });
+    },
+  };
+
+  const sandbox = {
+    document: documentObj,
+    navigator: { serviceWorker: { controller, ready: Promise.resolve({ active: controller }) } },
+    location: { reload: () => { reloads++; } },
+    MessageChannel: MockMessageChannel,
+    setTimeout,
+    clearTimeout,
+    Promise,
+  };
+  vm.runInContext(scriptMatch[1], vm.createContext(sandbox), { filename: 'public/offline.html' });
+
+  const flush = async () => {
+    for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve));
+  };
+
+  return {
+    html,
+    titleEl,
+    noCachePanel,
+    unlockPanel,
+    unlockForm,
+    passwordInput,
+    statusEl,
+    retryOfflineBtn,
+    retryConnectBtn,
+    get reloads() { return reloads; },
+    flush,
+    async submit(password: string) {
+      passwordInput.value = password;
+      let prevented = false;
+      await unlockForm.onsubmit?.({ preventDefault: () => { prevented = true; } });
+      assert.equal(prevented, true, 'unlock form must prevent default network submission');
+      await flush();
+    },
+  };
+}
+
+test('offline.html hides password form without offline proof, shows form with proof, and distinguishes no-cache from wrong-password on UNLOCK', async () => {
+  const sw = loadServiceWorker(async () => new Response('offline', { status: 503 }));
+  await sw.install();
+
+  // 1) Device without /__offline_proof: OFFLINE_STATUS is false without creating private cache;
+  //    offline.html hides password form, shows connection/Tailscale guidance and reload button.
+  assert.deepEqual(await sw.sendMessage({ type: 'OFFLINE_STATUS' }), { ok: true, hasProof: false });
+  assert.equal(sw.buckets.has('nihon-private-v1'), false, 'OFFLINE_STATUS must not create empty PRIVATE cache');
+
+  const noProofPage = mountOfflinePage(sw);
+  await noProofPage.flush();
+
+  assert.equal(noProofPage.unlockForm.hidden, true, 'password form must stay hidden when no proof exists');
+  assert.equal(noProofPage.unlockPanel.hidden, true, 'unlock panel must stay hidden when no proof exists');
+  assert.equal(noProofPage.noCachePanel.hidden, false, 'connection guidance panel must be visible without proof');
+  assert.ok(noProofPage.html.includes('Không kết nối được máy chủ. Kiểm tra mạng hoặc bật Tailscale rồi tải lại.'));
+  assert.ok(noProofPage.html.includes('Thiết bị này chưa bật tải ngoại tuyến (bật trong Cài đặt khi có mạng).'));
+  assert.ok(noProofPage.html.includes('Thử lại'));
+  assert.ok(noProofPage.html.includes('Mật khẩu đăng nhập (đã dùng khi bật tải ngoại tuyến)'));
+  assert.ok(noProofPage.html.includes('Thử kết nối lại'));
+  assert.equal(/\bfetch\s*\(|XMLHttpRequest|\baction\s*=/.test(noProofPage.html), false, 'offline.html must never send password over network');
+
+  noProofPage.retryOfflineBtn.onclick?.();
+  assert.equal(noProofPage.reloads, 1, 'Thử lại button calls location.reload()');
+
+  // UNLOCK without proof reports no_cache and displays distinct no-cache message.
+  assert.deepEqual(await sw.sendMessage({ type: 'UNLOCK', password: 'any-password' }), { ok: false, reason: 'no_cache' });
+  await noProofPage.submit('any-password');
+  const noCacheMsg = noProofPage.statusEl.textContent;
+  assert.ok(noCacheMsg.includes('chưa có bản tải'), `expected no-cache message, got: ${noCacheMsg}`);
+  assert.equal(noCacheMsg.includes('Mật khẩu không đúng'), false, 'no-cache error must not blame password');
+  assert.equal(noProofPage.reloads, 1);
+
+  // 2) Device with /__offline_proof (enabled then locked): OFFLINE_STATUS is true;
+  //    offline.html shows password form, keeps guidance hidden, and allows retry-connect reload.
+  assert.deepEqual(await sw.sendMessage({ type: 'ENABLE', password: 'synthetic-offline-pass' }), { ok: true });
+  await sw.sendMessage({ type: 'LOCK' });
+  assert.deepEqual(await sw.sendMessage({ type: 'OFFLINE_STATUS' }), { ok: true, hasProof: true });
+
+  const withProofPage = mountOfflinePage(sw);
+  await withProofPage.flush();
+
+  assert.equal(withProofPage.unlockForm.hidden, false, 'password form must be visible when proof exists');
+  assert.equal(withProofPage.unlockPanel.hidden, false, 'unlock panel must be visible when proof exists');
+  assert.equal(withProofPage.noCachePanel.hidden, true, 'no-cache panel must be hidden when proof exists');
+  assert.equal(withProofPage.titleEl.textContent, 'Mở khóa ngoại tuyến');
+
+  withProofPage.retryConnectBtn.onclick?.();
+  assert.equal(withProofPage.reloads, 1, 'Thử kết nối lại button calls location.reload()');
+
+  // 3) Wrong password vs no-cache produce distinct status messages; right password reloads.
+  await withProofPage.submit('wrong-password');
+  const wrongPasswordMsg = withProofPage.statusEl.textContent;
+  assert.ok(wrongPasswordMsg.includes('Mật khẩu không đúng'), `expected wrong-password message, got: ${wrongPasswordMsg}`);
+  assert.equal(wrongPasswordMsg.includes('chưa có bản tải'), false, 'wrong-password error must not say no cache');
+  assert.notEqual(wrongPasswordMsg, noCacheMsg, 'wrong-password and no-cache messages must differ');
+  assert.equal(withProofPage.reloads, 1);
+
+  await withProofPage.submit('synthetic-offline-pass');
+  assert.equal(withProofPage.reloads, 2, 'valid password unlocks and reloads');
+
+  // If private cache is cleared while offline.html is open, submitting UNLOCK reports no_cache instead of wrong password.
+  await sw.sendMessage({ type: 'CLEAR' });
+  await withProofPage.submit('synthetic-offline-pass');
+  assert.ok(withProofPage.statusEl.textContent.includes('chưa có bản tải'));
+  assert.notEqual(withProofPage.statusEl.textContent, wrongPasswordMsg);
 });
