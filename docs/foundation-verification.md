@@ -1573,3 +1573,9 @@ Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows
   - `test:app` PASS (16/16 checks, including cold offline unlock with updated password label)
 - `node --import tsx "src/app/(study)/srs/browser-check.ts"` from 2026-12-03T22:30:47+07:00 to 2026-12-03T22:31:07+07:00 (ICT) exited 0 (`offlineSync: { beforeSync: 0, queuedOffline: 3, afterSync: 3, afterReplay: 3, afterSyncLogout: 4 }`, 0 browser errors).
 - `src/proxy.ts` is unchanged; AES-GCM private cache encryption and `/login`, `/offline.html`, `/api*`, `/jlpt-daily*`, `Set-Cookie` exclusions remain intact. `node tools/check-route-scope.mjs origin/master naetoru/offline-page-clarity` PASS (6 changed files including this append-only verification entry). Only this append-only audit entry follows `a0db0ebb697f4c3e5c1a58bd2d6f1dbef7bb2878`.
+
+## 2026-12-16 — PR #137 sync with master `7d6a24f` (PR #138)
+
+- Checked merge commit: `f72a48efe6be71531298181c252e92a3c5a835a0` (parents `7bd6805c5c63351cdc72a6c5bdcb98014d89dcfd` and `7d6a24fe1e7fa10f5bacafe2360350304ed07413`) on branch `naetoru/offline-page-clarity` in an isolated worktree on Windows x64, Node v26.14.0, npm 12.2.3, fresh `.next`.
+- Full `npm run check` from 2026-12-16T22:21:27+07:00 to 2026-12-16T22:23:37+07:00 (ICT, UTC+07:00) exited 0: `typecheck` PASS; `test` 488/488 PASS (22/22 prototype + 466/466 core/route, 0 failed, 0 skipped); `build` PASS (`next build --webpack`); `test:app` 16/16 PASS.
+- Resolved the append-only conflict in `docs/foundation-verification.md` preserving the `origin/master` prefix intact; `public/offline.html`, `public/sw.js`, `tests/offline.test.ts`, `tools/test-app.ts`, and `src/proxy.ts` have zero diff from `7bd6805`. `node tools/check-route-scope.mjs origin/master naetoru/offline-page-clarity` PASS (6 changed files). Only this append-only audit entry follows `f72a48efe6be71531298181c252e92a3c5a835a0`.
