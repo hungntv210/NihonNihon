@@ -60,6 +60,7 @@ Một hàng ôn chung cho mọi loại thẻ, lên lịch bằng FSRS (mức ghi
 
 ## Câu hỏi còn mở
 
+- Dữ liệu thử và cách chạy instance riêng cho 100 thẻ: [hướng dẫn fixture hiệu năng](../srs-perf-fixture.md). Số đo CPU 4× chỉ là giả lập; chưa nghiệm thu tiêu chí điện thoại thật.
 - Ngưỡng 60 thẻ/ngày ban ngày có cần chỉnh sau 2 tuần dùng thật không.
 
 ## Bối cảnh chung (tóm tắt)

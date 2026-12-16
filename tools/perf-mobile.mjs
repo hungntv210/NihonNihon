@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright';
-import { seedDemo } from './seed-demo.ts';
+import { seedSrsPerf } from './seed-srs-perf.ts';
 import { hashPassword } from '../src/core/session.ts';
 
 // Simulated mobile profile: iPhone 13/14 (390x844, DPR 3), 4x CPU slowdown, Fast 4G network
@@ -36,11 +36,11 @@ function round(n, digits = 1) {
   return Math.round(n * factor) / factor;
 }
 
-const base = path.resolve('.tmp');
+const base = path.resolve('data/perf');
 fs.mkdirSync(base, { recursive: true });
 const directory = fs.mkdtempSync(path.join(base, 'perf-mobile-')),
   dbPath = path.join(directory, 'app.sqlite');
-seedDemo(dbPath);
+await seedSrsPerf(dbPath);
 
 // Add synthetic stroke geometry for kanji 日 so the detail page exercises the full stroke player
 const db = new DatabaseSync(dbPath);
@@ -97,6 +97,11 @@ const child = spawn(
       NIHON_ROADMAP_PATH: path.join(directory, 'today-roadmap.json'),
       NIHON_RECORDINGS_DIR: path.join(directory, 'recordings'),
       NIHON_BACKUP_DIR: path.join(directory, 'backups'),
+      NIHON_JLPT_PATH: path.join(directory, 'private', 'jlpt-daily'),
+      NIHON_LOOKUP_CONTEXT_PATH: path.join(directory, 'private', 'lookup-sentences.json'),
+      NIHON_SHADOWING_HISTORY_PATH: path.join(directory, 'private', 'shadowing-history.json'),
+      NIHON_REMINDERS_DB_PATH: path.join(directory, 'private', 'reminders.sqlite'),
+      NIHON_JMDICT_DB_PATH: path.join(directory, 'private', 'jmdict.sqlite'),
       NIHON_PASSWORD_HASH: hashPassword(password),
       SESSION_SECRET: randomBytes(32).toString('hex'),
       NEXT_TELEMETRY_DISABLED: '1',
@@ -132,7 +137,7 @@ try {
   }
   assert.ok(ready, 'Server became ready: ' + log + ' last response: ' + lastReady);
 
-  // Create authenticated session cookie & seed 1 due SRS review card
+  // Authenticate against the disposable 100-card fixture.
   const loginRes = await request('/api/session', {
     method: 'POST',
     headers: { origin },
@@ -572,6 +577,76 @@ try {
     `  home-tokyo (10s): rAF FPS=${fpsHome.rafFps}, engine FPS=${fpsHome.engineFps}/${fpsHome.engineTargetFps}, avgFrameCPU=${fpsHome.avgEngineFrameCpuMs}ms, maxFrameCPU=${fpsHome.maxEngineFrameCpuMs}ms`,
   );
 
+  console.log('Measuring 100 SRS reviews in five real 20-card sessions (CPU 4x)...');
+  const srsContext = await browser.newContext({
+    viewport: VIEWPORT, deviceScaleFactor: DEVICE_SCALE_FACTOR, isMobile: true, hasTouch: true,
+  });
+  await srsContext.addCookies([{ name: cookieName, value: cookieValue, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Strict' }]);
+  const srsPage = await srsContext.newPage();
+  const srsCdp = await srsContext.newCDPSession(srsPage);
+  await srsCdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE_RATE });
+  await srsCdp.send('Network.enable');
+  await srsCdp.send('Network.emulateNetworkConditions', FAST_4G);
+  const samples = [], reviewedIds = new Set();
+  const srsErrors = [];
+  srsPage.on('pageerror', e => srsErrors.push(e.message));
+  for (let batch = 0; batch < 5; batch++) {
+    await srsPage.goto(origin + '/srs?mode=full');
+    for (let index = 0; index < 20; index++) {
+      const card = srsPage.locator('[data-srs-session] [data-srs-card]');
+      await card.waitFor();
+      const id = await card.getAttribute('data-srs-card');
+      assert.ok(id && !reviewedIds.has(id), 'Each review uses a distinct fixture card');
+      reviewedIds.add(id);
+      await card.getByRole('button', { name: 'Hiện đáp án', exact: true }).click();
+      if (index < 19) {
+        await srsPage.evaluate(() => {
+          window.__srsPerfSample = null;
+          document.addEventListener('click', function start(event) {
+            const button = event.target.closest('button');
+            if (!button?.closest('[data-srs-card]') || !button.textContent.startsWith('Được')) return;
+            document.removeEventListener('click', start, true);
+            const before = document.querySelector('[data-srs-session] [data-srs-card]').dataset.srsCard;
+            const started = performance.now();
+            const observer = new MutationObserver(() => {
+              const next = document.querySelector('[data-srs-session] [data-srs-card]');
+              if (!next || next.dataset.srsCard === before) return;
+              observer.disconnect();
+              // Include a paint opportunity; do not count Playwright polling or IPC latency.
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                window.__srsPerfSample = performance.now() - started;
+              }));
+            });
+            observer.observe(document.querySelector('[data-srs-session]'), { childList: true, subtree: true, attributes: true });
+          }, true);
+        });
+      }
+      await card.getByRole('button', { name: /^Được/ }).click();
+      if (index < 19) {
+        await srsPage.waitForFunction(() => window.__srsPerfSample !== null);
+        samples.push(await srsPage.evaluate(() => window.__srsPerfSample));
+      }
+    }
+    await srsPage.getByRole('heading', { name: 'Xong một phiên nhỏ.' }).waitFor();
+    await srsPage.getByText('Có mạng · 0 lượt chờ đồng bộ', { exact: true }).waitFor();
+  }
+  await srsCdp.detach();
+  await srsContext.close();
+  assert.deepEqual(srsErrors, [], 'No SRS browser errors');
+  const readback = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    assert.equal(readback.prepare('SELECT count(*) n FROM srs_reviews').get().n, 100, 'All reviews synced to fixture');
+  } finally { readback.close(); }
+  assert.equal(samples.length, 95);
+  const sortedSamples = [...samples].sort((a, b) => a - b);
+  const srsTransitions = {
+    reviewedCards: reviewedIds.size, sessions: 5, samples: samples.length,
+    p50Ms: round(median(samples)), p95Ms: round(sortedSamples[Math.ceil(samples.length * 0.95) - 1]),
+    maxMs: round(sortedSamples.at(-1)), samplesMs: samples.map(n => round(n)),
+    method: 'Grade click capture to next card DOM plus two rAF callbacks; excludes five session ends/reloads and animation completion. Simulated, not physical-device acceptance.',
+  };
+  console.log(`  SRS: ${srsTransitions.reviewedCards} cards, ${samples.length} transitions, p50=${srsTransitions.p50Ms}ms p95=${srsTransitions.p95Ms}ms`);
+
   const reportData = {
     generatedAt: new Date().toISOString(),
     profile: {
@@ -583,6 +658,7 @@ try {
       runsPerPage: RUNS_PER_PAGE,
     },
     pages: pageResults,
+    srsTransitions,
     pixelScenesFps: {
       loginShoji: fpsLogin,
       homeTokyo: fpsHome,
@@ -617,6 +693,12 @@ try {
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
     `| \`login-shoji\` | \`/login\` | ${fpsLogin.durationSec} | ${fpsLogin.rafFps} | ${fpsLogin.engineFps} / ${fpsLogin.engineTargetFps} | ${fpsLogin.avgEngineFrameCpuMs} | ${fpsLogin.maxEngineFrameCpuMs} | ${fpsLogin.maxDirtyAreaPx} | ${fpsLogin.staticLayers} + ${fpsLogin.dynamicLayers} |`,
     `| \`home-tokyo\` | \`/\` | ${fpsHome.durationSec} | ${fpsHome.rafFps} | ${fpsHome.engineFps} / ${fpsHome.engineTargetFps} | ${fpsHome.avgEngineFrameCpuMs} | ${fpsHome.maxEngineFrameCpuMs} | ${fpsHome.maxDirtyAreaPx} | ${fpsHome.staticLayers} + ${fpsHome.dynamicLayers} |`,
+    '',
+    '## 3. Chuyển thẻ SRS (CPU 4×, Fast 4G)',
+    '',
+    `- ${srsTransitions.reviewedCards} thẻ, 5 phiên × 20, ${samples.length} lần chuyển nội phiên; p50 ${srsTransitions.p50Ms} ms, p95 ${srsTransitions.p95Ms} ms, max ${srsTransitions.maxMs} ms.`,
+    '- Đo từ sự kiện bấm Được đến DOM thẻ kế tiếp và hai requestAnimationFrame. Không gồm kết thúc/tải lại phiên hoặc chờ animation hoàn tất. Xác nhận 100 lượt đã đồng bộ trong DB thử.',
+    '- Chỉ là số đo giả lập; tiêu chí điện thoại thật trong g1-srs.md vẫn để mở.',
     '',
   ];
 
