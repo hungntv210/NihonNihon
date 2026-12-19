@@ -1562,3 +1562,16 @@ Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows
 - `npm run data:srs-perf -- data/perf/srs-100.sqlite` created a separate ignored file: 100 overdue recognition cards (69 vocab, 4 kanji, 27 grammar), using only the public OpenJLPT fixture. No live learning database was opened/copied. Authentication stays outside SQLite; the guide uses a separate test password and secret.
 - `npm run perf:mobile` exited 0 on the checked build: disposable fixture, loopback server and headless Chrome, viewport 390x844, DPR 3, CPU throttle 4x, Fast 4G. Exactly 100 reviews synchronized to the fixture, with no SRS page errors. Across 95 within-session transitions: p50 58.6 ms; p95 174.8 ms. The p95 exceeds 100 ms. The measurement ends after next-card DOM plus two rAF callbacks, excludes five session ends/reloads and animation completion, and is not physical-device acceptance. Raw metrics stay in ignored `data/reports/`.
 - Route scope PASS for the eight implementation paths; after this append-only audit entry the PR has nine paths. Only this verification entry follows the checked implementation. The two physical-device SRS criteria stay unchecked. No merge, deployment, Tailscale configuration change or network-exposed test instance.
+
+## 2026-12-19 — Shared mobile shell optimization and mobile UI audit (`naetoru/mobile-ui-shell`)
+
+- Checked implementation commit: `bc95ba186bb72d464e16018cba3943e4e6450b9a`, based on `origin/master` `7d6a24fe1e7fa10f5bacafe2360350304ed07413`, on Windows x64, Node v26.14.0, npm 12.2.3, fresh `.next`, disposable OpenJLPT demo/synthetic fixtures, headless Chrome.
+- Full `npm run check` from 2026-12-19T21:42:20+07:00 to 2026-12-19T21:44:14+07:00 (ICT, UTC+07:00) exited 0:
+  - `typecheck` PASS (`next typegen && tsc --noEmit`)
+  - `test` PASS: 491/491 (22/22 prototype + 469/469 core/route, 0 failed, 0 skipped; including 4/4 new `tests/mobile-ui.test.ts` checks for touch ergonomics, safe-area insets, `100dvh` fallback, `>= 16px` mobile input guard, hover scoping, and accessible mobile shell controls)
+  - `build` PASS (`next build --webpack`)
+  - `test:app` PASS (16/16 checks plus new 360×780 mobile checks verifying zero horizontal overflow and `>= 16px` inputs/selects/textareas across `/login` and 13 study routes, collapsible `.mobile-tools-toggle`, `>= 44×44` `"Báo sai"` target, and bottom-sheet `dialog.all-navigation`)
+- Additional browser check on `bc95ba186bb72d464e16018cba3943e4e6450b9a`:
+  - `node --import tsx "src/app/(study)/appearance/browser-check.ts"`: PASS (4 themes × 2 widths × 19 screens, contrast ≥ 4.5, no overflow, bottom-sheet `Tất cả` menu, 15-card SRS, local fonts, reduced motion).
+- Mobile audit baseline & after screenshots stay in gitignored `data/reports/mobile-ui-audit-2026-12-19/`; no private DB, live study data, or route-specific CSS/logic changes were included.
+- Scope: `node tools/check-route-scope.mjs origin/master naetoru/mobile-ui-shell` PASS (9 implementation files + this append-only verification log = 10 files). Only this append-only audit entry follows `bc95ba186bb72d464e16018cba3943e4e6450b9a`.

@@ -22,12 +22,26 @@ export const metadata: Metadata = {
     'apple-mobile-web-app-capable': 'yes',
   },
 };
-export const viewport: Viewport = {
-  width: 'device-width',
-  initialScale: 1,
-  viewportFit: 'cover',
-  themeColor: '#F7F6F1',
+const themeColors: Record<string, string> = {
+  morning: '#fbfaf5',
+  light: '#fbfaf5',
+  day: '#fff0b9',
+  sunset: '#f3cba5',
+  night: '#111c37',
+  dark: '#111c37',
 };
+export async function generateViewport(): Promise<Viewport> {
+  await connection();
+  const { period } = vietnamClock();
+  const appearance = getAppearance();
+  const colorKey = appearance.theme === 'auto' ? period : appearance.theme;
+  return {
+    width: 'device-width',
+    initialScale: 1,
+    viewportFit: 'cover',
+    themeColor: themeColors[colorKey] ?? '#F7F6F1',
+  };
+}
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await connection();
   const { period } = vietnamClock();
