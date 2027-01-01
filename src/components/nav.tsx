@@ -52,7 +52,7 @@ export function MobileNavigation() {
   return <><nav ref={nav} className="mobile-navigation" aria-label="Điều hướng điện thoại">
     {[links[0],links[1],links[5],links[7]].map(([href,label,icon])=><Link key={href} href={href} onClick={()=>navigate(href)} aria-current={active(href)?'page':undefined}><NavIcon name={icon}/><span>{label}</span></Link>)}
     <button type="button" onClick={()=>dialog.current?.showModal()} aria-haspopup="dialog"><NavIcon name="all"/><span>Tất cả</span></button>
-  </nav><dialog ref={dialog} className="all-navigation" aria-label="Tất cả góc học"><header><h2>Tất cả góc học</h2><button type="button" className="button" onClick={()=>dialog.current?.close()}>Đóng</button></header><nav>{[...links,...tools].map(([href,label])=><Link key={href} href={href} aria-current={active(href)?'page':undefined} onClick={()=>{navigate(href);dialog.current?.close();}}>{label}</Link>)}</nav></dialog></>;
+  </nav><dialog ref={dialog} className="all-navigation" aria-label="Tất cả góc học" onClick={(e)=>{if(e.target===dialog.current)dialog.current?.close();}}><div className="all-navigation-sheet"><header><h2>Tất cả góc học</h2><button type="button" className="button" onClick={()=>dialog.current?.close()}>Đóng</button></header><nav>{[...links,...tools].map(([href,label])=><Link key={href} href={href} aria-current={active(href)?'page':undefined} onClick={()=>{navigate(href);dialog.current?.close();}}>{label}</Link>)}</nav></div></dialog></>;
 }
 export function Navigation() {
   const {active,navigate}=useNavLocation(),nav=useRef<HTMLElement>(null);useNavIndicator(nav);

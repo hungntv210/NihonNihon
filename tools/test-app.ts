@@ -207,6 +207,19 @@ try {
   console.log('app gate: browser navigation');
   await page.goto(origin + '/');
   assert.ok(page.url().endsWith('/login'));
+  await page.setViewportSize({ width: 360, height: 780 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '360px /login no horizontal overflow');
+  assert.deepEqual(
+    await page.evaluate(() =>
+      Array.from(document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea'))
+        .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+        .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16)
+        .map((el) => el.tagName + ':' + getComputedStyle(el).fontSize),
+    ),
+    [],
+    '360px /login inputs >= 16px',
+  );
+  await page.setViewportSize({ width: 1440, height: 1100 });
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Mở góc học tập' }).click();
   await page.waitForURL(origin + '/');
@@ -256,6 +269,51 @@ try {
   await page.setViewportSize({width:1440,height:1100});await page.goto(origin+'/today-roadmap#roadmap-title');
   await page.waitForFunction(()=>document.querySelector('.navigation a[href$="#roadmap-title"]')?.getAttribute('aria-current')==='page');
   assert.equal(await page.getByRole('navigation',{name:'Học tập',exact:true}).getByRole('link',{name:'Hôm nay',exact:true}).getAttribute('aria-current'),null);
+  await page.setViewportSize({ width: 360, height: 780 });
+  for (const mobileRoute of [
+    '/',
+    '/today-roadmap',
+    '/srs',
+    '/vocab',
+    '/kanji',
+    '/grammar',
+    '/shadowing',
+    '/jlpt-daily',
+    '/settings',
+    '/sources',
+    '/common-tools/search?q=%E5%AD%A6%E7%94%9F',
+    '/common-tools/progress',
+    '/common-tools/reports',
+  ]) {
+    await page.goto(origin + mobileRoute);
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `360px ${mobileRoute} no horizontal overflow`,
+    );
+    assert.deepEqual(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea'))
+          .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+          .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16)
+          .map((el) => el.tagName + ':' + getComputedStyle(el).fontSize),
+      ),
+      [],
+      `360px ${mobileRoute} inputs >= 16px`,
+    );
+  }
+  await page.goto(origin + '/');
+  const toolsToggle = page.locator('.mobile-tools-toggle');
+  assert.ok(await toolsToggle.isVisible(), '360px mobile tools toggle visible');
+  await toolsToggle.click();
+  assert.ok(await page.locator('#global-search').isVisible(), '360px search input opens on tap');
+  assert.ok(await page.locator('#global-search').evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16), '360px global search input >= 16px');
+  const reportLinkBox = await page.locator('.shared-tool-links a', { hasText: 'Báo sai' }).boundingBox();
+  assert.ok(reportLinkBox && reportLinkBox.width >= 44 && reportLinkBox.height >= 44, '360px Báo sai touch target >= 44x44');
+  await page.getByRole('button', { name: 'Tất cả', exact: true }).click();
+  const sheetRect = await page.locator('dialog.all-navigation').boundingBox();
+  assert.ok(sheetRect && sheetRect.y + sheetRect.height >= 770, '360px all-navigation opens as bottom sheet');
+  await page.getByRole('button', { name: 'Đóng', exact: true }).click();
   await page.setViewportSize({width:390,height:844});await page.goto(origin+'/');
 
   await page.keyboard.press('Tab');

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Navigation, MobileNavigation } from './nav.tsx';
-import {RoutePresentation} from './route-presentation.tsx';
+import { RoutePresentation } from './route-presentation.tsx';
+import { MobileToolsPanel } from './mobile-tools-panel.tsx';
 export function Shell({ children, reviewCount }: { children: ReactNode; reviewCount: number }) {
   return (
     <div className="app-shell">
@@ -46,7 +47,7 @@ export function Shell({ children, reviewCount }: { children: ReactNode; reviewCo
             </form>
           </div>
         </header>
-        <div className="shared-tools">
+        <MobileToolsPanel>
           <form action="/common-tools/search" method="get" role="search" aria-label="Tìm trong thư viện">
             <label className="shared-search-label" htmlFor="global-search">Tìm từ, kanji, ngữ pháp hoặc Hán Việt</label>
             <div className="shared-search-controls">
@@ -59,7 +60,7 @@ export function Shell({ children, reviewCount }: { children: ReactNode; reviewCo
             <Link href="/common-tools/reports" prefetch={false}>Báo sai</Link>
             <Link href="/common-tools/progress" prefetch={false}>Tiến độ</Link>
           </nav>
-        </div>
+        </MobileToolsPanel>
         <main id="main" tabIndex={-1}>
           <RoutePresentation>{children}</RoutePresentation>
         </main>
