@@ -1,1 +1,114 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mở khóa ngoại tuyến · Nihon Nihon</title><style>body{font-family:system-ui;max-width:30rem;margin:12vh auto;padding:24px;background:#f7f6f1;color:#253c30}input,button{font:inherit;padding:12px;display:block;margin:16px 0;width:100%;box-sizing:border-box}</style><h1>Mở khóa ngoại tuyến</h1><p>Nhập mật khẩu đã dùng khi bật tải ngoại tuyến trên thiết bị này. Chỉ các trang đã mở sau đó mới có bản sao.</p><form><label>Mật khẩu ngoại tuyến<input type="password" required autocomplete="current-password"></label><button>Mở trang đã lưu</button></form><p role="status"></p><script>document.querySelector('form').onsubmit=async e=>{e.preventDefault();const channel=new MessageChannel();channel.port1.onmessage=e=>{if(e.data.ok)location.reload();else document.querySelector('[role=status]').textContent='Mật khẩu không đúng hoặc chưa có bản tải. Kết nối mạng để mở ứng dụng.';};navigator.serviceWorker.controller?.postMessage({type:'UNLOCK',password:document.querySelector('input').value},[channel.port2]);};</script></html>
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Không kết nối được máy chủ · Nihon Nihon</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;max-width:30rem;margin:10vh auto;padding:24px;background:#f7f6f1;color:#253c30;line-height:1.55}
+h1{font-size:1.5rem;margin:0 0 12px}
+p{margin:0 0 14px}
+.note{font-size:.92rem;color:#4a5d52}
+label{display:block;font-weight:500;margin-top:16px}
+input,button{font:inherit;padding:12px;display:block;margin:12px 0;width:100%;box-sizing:border-box;border-radius:8px}
+input{border:1px solid #b8c2b9;background:#fff;color:#253c30}
+button{border:1px solid #253c30;background:#253c30;color:#f7f6f1;cursor:pointer;font-weight:500;touch-action:manipulation}
+button.secondary{background:transparent;color:#253c30}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1 id="page-title">Không kết nối được máy chủ</h1>
+
+<section id="no-cache-panel">
+  <p>Không kết nối được máy chủ. Kiểm tra mạng hoặc bật Tailscale rồi tải lại.</p>
+  <p class="note">Thiết bị này chưa bật tải ngoại tuyến (bật trong Cài đặt khi có mạng).</p>
+  <button type="button" id="retry-offline">Thử lại</button>
+</section>
+
+<section id="unlock-panel" hidden>
+  <p>Nhập mật khẩu đã dùng khi bật tải ngoại tuyến trên thiết bị này. Chỉ các trang đã mở sau đó mới có bản sao.</p>
+  <form id="unlock-form" hidden>
+    <label>Mật khẩu đăng nhập (đã dùng khi bật tải ngoại tuyến)
+      <input type="password" required autocomplete="current-password">
+    </label>
+    <button type="submit">Mở trang đã lưu</button>
+  </form>
+  <button type="button" id="retry-connect" class="secondary">Thử kết nối lại</button>
+</section>
+
+<p role="status"></p>
+
+<script>
+const titleEl = document.getElementById('page-title');
+const noCachePanel = document.getElementById('no-cache-panel');
+const unlockPanel = document.getElementById('unlock-panel');
+const unlockForm = document.getElementById('unlock-form');
+const passwordInput = unlockForm.querySelector('input');
+const statusEl = document.querySelector('[role=status]');
+const retryOfflineBtn = document.getElementById('retry-offline');
+const retryConnectBtn = document.getElementById('retry-connect');
+
+function applyMode(hasProof) {
+  titleEl.textContent = hasProof ? 'Mở khóa ngoại tuyến' : 'Không kết nối được máy chủ';
+  document.title = (hasProof ? 'Mở khóa ngoại tuyến' : 'Không kết nối được máy chủ') + ' · Nihon Nihon';
+  noCachePanel.hidden = hasProof;
+  unlockPanel.hidden = !hasProof;
+  unlockForm.hidden = !hasProof;
+}
+
+async function swMessage(payload) {
+  const sw = navigator.serviceWorker;
+  if (!sw) return null;
+  let target = sw.controller;
+  if (!target && sw.ready) {
+    try {
+      const reg = await Promise.race([
+        sw.ready,
+        new Promise(resolve => setTimeout(() => resolve(null), 1500)),
+      ]);
+      target = reg && reg.active ? reg.active : null;
+    } catch {
+      target = null;
+    }
+  }
+  if (!target) return null;
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => {
+      try { channel.port1.close(); } catch {}
+      resolve(null);
+    }, 5000);
+    channel.port1.onmessage = ev => {
+      clearTimeout(timer);
+      try { channel.port1.close(); } catch {}
+      resolve(ev.data);
+    };
+    target.postMessage(payload, [channel.port2]);
+  });
+}
+
+retryOfflineBtn.onclick = () => location.reload();
+retryConnectBtn.onclick = () => location.reload();
+
+unlockForm.onsubmit = async e => {
+  e.preventDefault();
+  statusEl.textContent = '';
+  const result = await swMessage({ type: 'UNLOCK', password: passwordInput.value });
+  if (result && result.ok) {
+    location.reload();
+    return;
+  }
+  if (!result || result.reason === 'no_cache') {
+    statusEl.textContent = 'Thiết bị này chưa có bản tải ngoại tuyến. Hãy kiểm tra mạng hoặc bật Tailscale rồi bật tải ngoại tuyến trong Cài đặt.';
+    return;
+  }
+  statusEl.textContent = 'Mật khẩu không đúng. Hãy nhập mật khẩu đăng nhập đã dùng khi bật tải ngoại tuyến.';
+};
+
+swMessage({ type: 'OFFLINE_STATUS' })
+  .then(result => applyMode(Boolean(result && result.ok && result.hasProof)))
+  .catch(() => applyMode(false));
+</script>
+</body>
+</html>
