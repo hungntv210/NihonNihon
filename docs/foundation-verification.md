@@ -1562,3 +1562,20 @@ Checked implementation commit: d66614ddfcead12898958b8872706fdd0a8bd9dc. Windows
 - `npm run data:srs-perf -- data/perf/srs-100.sqlite` created a separate ignored file: 100 overdue recognition cards (69 vocab, 4 kanji, 27 grammar), using only the public OpenJLPT fixture. No live learning database was opened/copied. Authentication stays outside SQLite; the guide uses a separate test password and secret.
 - `npm run perf:mobile` exited 0 on the checked build: disposable fixture, loopback server and headless Chrome, viewport 390x844, DPR 3, CPU throttle 4x, Fast 4G. Exactly 100 reviews synchronized to the fixture, with no SRS page errors. Across 95 within-session transitions: p50 58.6 ms; p95 174.8 ms. The p95 exceeds 100 ms. The measurement ends after next-card DOM plus two rAF callbacks, excludes five session ends/reloads and animation completion, and is not physical-device acceptance. Raw metrics stay in ignored `data/reports/`.
 - Route scope PASS for the eight implementation paths; after this append-only audit entry the PR has nine paths. Only this verification entry follows the checked implementation. The two physical-device SRS criteria stay unchecked. No merge, deployment, Tailscale configuration change or network-exposed test instance.
+
+## 2026-12-03 — Offline page clarity (`naetoru/offline-page-clarity`)
+
+- Checked implementation commit: `a0db0ebb697f4c3e5c1a58bd2d6f1dbef7bb2878` on branch `naetoru/offline-page-clarity` (base `origin/master` `565a22c50b314492bf34ca83a42814143e5dfaf5`) in an isolated worktree on Windows x64, Node v24.10.0, npm 11.6.1, fresh `.next`, disposable OpenJLPT fixture, headless Chrome.
+- Full `npm run check` from 2026-12-03T22:25:43+07:00 to 2026-12-03T22:30:28+07:00 (ICT, UTC+07:00) exited 0:
+  - `typecheck` PASS
+  - `test` PASS: 483/483 (22/22 prototype + 461/461 core/route, 0 failed, 0 skipped; `tests/offline.test.ts` 7/7 verifying `OFFLINE_STATUS`, hidden password form + connection/Tailscale guidance without `/__offline_proof`, visible password form + retry button with proof, and distinct `no_cache` vs `wrong_password` status messages on `UNLOCK`)
+  - `build` PASS (`next build --webpack`)
+  - `test:app` PASS (16/16 checks, including cold offline unlock with updated password label)
+- `node --import tsx "src/app/(study)/srs/browser-check.ts"` from 2026-12-03T22:30:47+07:00 to 2026-12-03T22:31:07+07:00 (ICT) exited 0 (`offlineSync: { beforeSync: 0, queuedOffline: 3, afterSync: 3, afterReplay: 3, afterSyncLogout: 4 }`, 0 browser errors).
+- `src/proxy.ts` is unchanged; AES-GCM private cache encryption and `/login`, `/offline.html`, `/api*`, `/jlpt-daily*`, `Set-Cookie` exclusions remain intact. `node tools/check-route-scope.mjs origin/master naetoru/offline-page-clarity` PASS (6 changed files including this append-only verification entry). Only this append-only audit entry follows `a0db0ebb697f4c3e5c1a58bd2d6f1dbef7bb2878`.
+
+## 2026-12-16 — PR #137 sync with master `7d6a24f` (PR #138)
+
+- Checked merge commit: `f72a48efe6be71531298181c252e92a3c5a835a0` (parents `7bd6805c5c63351cdc72a6c5bdcb98014d89dcfd` and `7d6a24fe1e7fa10f5bacafe2360350304ed07413`) on branch `naetoru/offline-page-clarity` in an isolated worktree on Windows x64, Node v26.14.0, npm 12.2.3, fresh `.next`.
+- Full `npm run check` from 2026-12-16T22:21:27+07:00 to 2026-12-16T22:23:37+07:00 (ICT, UTC+07:00) exited 0: `typecheck` PASS; `test` 488/488 PASS (22/22 prototype + 466/466 core/route, 0 failed, 0 skipped); `build` PASS (`next build --webpack`); `test:app` 16/16 PASS.
+- Resolved the append-only conflict in `docs/foundation-verification.md` preserving the `origin/master` prefix intact; `public/offline.html`, `public/sw.js`, `tests/offline.test.ts`, `tools/test-app.ts`, and `src/proxy.ts` have zero diff from `7bd6805`. `node tools/check-route-scope.mjs origin/master naetoru/offline-page-clarity` PASS (6 changed files). Only this append-only audit entry follows `f72a48efe6be71531298181c252e92a3c5a835a0`.

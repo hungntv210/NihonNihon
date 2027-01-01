@@ -284,11 +284,11 @@ try {
   console.log('app gate: offline shell navigated');
   await page.getByRole('heading',{name:'Mở khóa ngoại tuyến',exact:true}).waitFor();
   console.log('app gate: unlock shell visible');
-  await page.getByLabel('Mật khẩu ngoại tuyến').fill('wrong-password');
+  await page.getByLabel('Mật khẩu đăng nhập (đã dùng khi bật tải ngoại tuyến)').fill('wrong-password');
   await page.getByRole('button',{name:'Mở trang đã lưu'}).click();
   await page.getByRole('status').filter({hasText:'Mật khẩu không đúng'}).waitFor();
   console.log('app gate: wrong password rejected');
-  await page.getByLabel('Mật khẩu ngoại tuyến').fill(password);
+  await page.getByLabel('Mật khẩu đăng nhập (đã dùng khi bật tải ngoại tuyến)').fill(password);
   await page.getByRole('button',{name:'Mở trang đã lưu'}).click();
   console.log('app gate: offline unlocked');
   await page.getByRole('button',{name:'Hiện đáp án',exact:true}).click();
